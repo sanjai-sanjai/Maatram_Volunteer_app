@@ -328,7 +328,7 @@ export const AdminThankNote: React.FC = () => {
               }}
             >
               <img
-                src="/assets/impact/maatram-thank-you-certificate.png"
+                src="/assets/impact/maatram-thank-you-certificate-template.png"
                 alt="Maatram Certificate Preview"
                 style={{ width: "100%", height: "auto", display: "block" }}
                 onError={(e) => {

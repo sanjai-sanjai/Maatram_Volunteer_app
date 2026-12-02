@@ -14,7 +14,6 @@ import {
   ChevronRight,
   Clock,
   Download,
-  Edit3,
   ExternalLink,
   Eye,
   FileCheck,
@@ -24,25 +23,19 @@ import {
   Home,
   Image as ImageIcon,
   Info,
-  ListChecks,
   Mail,
   Map,
   MapPin,
   MessageSquare,
-  Mic,
   Navigation,
-  Pause,
   Phone,
   PhoneCall,
-  Play,
   PlayCircle,
   Printer,
   QrCode,
-  Save,
   Scale,
   ShieldCheck,
   Sparkles,
-  Square,
   Trophy,
   User,
   Users,
@@ -162,50 +155,6 @@ export function StudentVerificationDetail({
   const [proofPhoto, setProofPhoto] = useState<string | null>(candidate.proofPhotoUrl || null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
-  // Dedicated Physical Verification Form State (Matches media_1795321411192_90d9865b.jpg)
-  const [showPhysicalForm, setShowPhysicalForm] = useState(false);
-  const [checkedData, setCheckedData] = useState({
-    marksheet10: true,
-    marksheet11: true,
-    marksheet12: true,
-    incomeCert: true,
-    communityCert: true,
-    aadhaarCard: true,
-    recommendationLetter: true,
-    firstGraduateCert: true,
-    tc: true,
-  });
-  const [propertyType, setPropertyType] = useState<"Own House" | "Rented House">("Own House");
-  const [thingsNoticed, setThingsNoticed] = useState({
-    furnished: false,
-    bikes: false,
-    newGoods: false,
-    other: true,
-  });
-  const [otherGoodsText, setOtherGoodsText] = useState("Car, AC");
-  const [photos, setPhotos] = useState<Array<string | null>>([
-    candidate.proofPhotoUrl || "/assets/photos/house-proof-sample.jpg",
-    null,
-    null,
-    null,
-    null,
-    null,
-  ]);
-  const [activePhotoSlot, setActivePhotoSlot] = useState<number | null>(null);
-  const [verifiedAddressText, setVerifiedAddressText] = useState(
-    candidate.address || "4/12, Kamarajar Street, Triplicane, Chennai - 600005. Landmark: Near Municipal Water Tank."
-  );
-  const [liveLocationVerified, setLiveLocationVerified] = useState(true);
-  const [verificationDate, setVerificationDate] = useState("2026-11-22");
-  const [recommendation, setRecommendation] = useState<"Selected" | "Not Selected">("Selected");
-  const [formRemarks, setFormRemarks] = useState(
-    candidate.verifiedNotes ||
-      `Conducted physical verification for ${candidate.name} in ${candidate.location}. Verified original marksheets, authenticated family income, and documented house condition. Highly deserving scholar.`
-  );
-  const [voiceRecordingState, setVoiceRecordingState] = useState<"idle" | "recording" | "paused" | "stopped">("idle");
-  const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const [voiceSaved, setVoiceSaved] = useState(false);
-
   // Verification Audit Checklist states
   const [checkResidence, setCheckResidence] = useState(true);
   const [checkMarksheets, setCheckMarksheets] = useState(true);
@@ -219,24 +168,13 @@ export function StudentVerificationDetail({
 
   const isSubmitted = candidate.status === "Submitted";
 
-  // Voice recorder timer effect
-  useEffect(() => {
-    let timer: any;
-    if (voiceRecordingState === "recording") {
-      timer = setInterval(() => {
-        setRecordingSeconds((prev) => (prev >= 180 ? 180 : prev + 1));
-      }, 1000);
-    }
-    return () => clearInterval(timer);
-  }, [voiceRecordingState]);
-
   useEffect(() => {
     if (typeof window !== "undefined") {
       const sc = document.querySelector(".ma-chat-scrollable-content");
       if (sc) sc.scrollTop = 0;
       window.scrollTo(0, 0);
     }
-  }, [candidate.id, activeTab, selectedGradeDetail, showPhysicalForm]);
+  }, [candidate.id, activeTab, selectedGradeDetail]);
 
   const handleGradeSelect = (grade: "10th" | "11th" | "12th" | null) => {
     setSelectedGradeDetail(grade);
@@ -365,20 +303,6 @@ export function StudentVerificationDetail({
     setTimeout(() => setSuccessToast(null), 4000);
   };
 
-  const handlePhysicalFormSubmit = () => {
-    if (onUpdateStatus) {
-      onUpdateStatus(candidate.id, "Submitted", formRemarks);
-    }
-    setSuccessToast(`Physical Verification for ${candidate.name} submitted successfully!`);
-    setShowPhysicalForm(false);
-    if (typeof window !== "undefined") {
-      const sc = document.querySelector(".ma-chat-scrollable-content");
-      if (sc) sc.scrollTop = 0;
-      window.scrollTo(0, 0);
-    }
-    setTimeout(() => setSuccessToast(null), 4000);
-  };
-
   return (
     <div className="ma-sv-page-wrap">
       {/* 1. Success Alert Banner */}
@@ -392,476 +316,8 @@ export function StudentVerificationDetail({
         </div>
       )}
 
-      {showPhysicalForm ? (
-        <div className="ma-pv-form-container">
-          {/* Top Banner Card (Matches media_1795321411192_90d9865b.jpg) */}
-          <div className="ma-pv-banner-card">
-            <div className="ma-pv-banner-left">
-              <div className="ma-pv-banner-circle">
-                <Home size={22} color="#0F172A" strokeWidth={2.4} />
-              </div>
-              <div className="ma-pv-banner-text">
-                <h2>Physical Verification Form</h2>
-                <p>
-                  Verify the student's details by visiting the student's house and submit the physical verification report.
-                </p>
-              </div>
-            </div>
-            <div className="ma-pv-banner-art-wrap">
-              <img
-                src="/assets/communities/pv-banner-art.png"
-                alt="Physical verification banner"
-                className="ma-pv-house-art"
-              />
-            </div>
-          </div>
-
-          {/* Student Profile Card with "Tele Verification Completed" Badge */}
-          <div className="ma-pv-student-card">
-            <div className="ma-pv-photo-wrap">
-              <img
-                src={candidate.photoUrl}
-                alt={candidate.name}
-                className="ma-pv-photo-img"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = "/assets/photos/student-portrait.jpg";
-                }}
-              />
-            </div>
-            <div className="ma-pv-student-meta">
-              <h3 className="ma-pv-student-name">{candidate.name}</h3>
-              <span className="ma-pv-app-id">App ID : {candidate.applicationNo}</span>
-              <div className="ma-pv-loc-row">
-                <MapPin size={13} className="ma-pv-icon" />
-                <span>{candidate.location}</span>
-              </div>
-            </div>
-            <span className="ma-pv-tele-completed-pill">
-              <CheckCircle2 size={13} strokeWidth={2.8} />
-              <span>Tele Verification Completed</span>
-            </span>
-          </div>
-
-          {/* 1. Have you checked all the below data? */}
-          <div className="ma-pv-card">
-            <div className="ma-pv-card-head">
-              <div className="ma-pv-icon-circle">
-                <ListChecks size={18} strokeWidth={2.4} />
-              </div>
-              <h4 className="ma-pv-card-title">1. Have you checked all the below data?</h4>
-            </div>
-
-            <div className="ma-pv-checklist-grid">
-              <div className="ma-pv-check-col">
-                <label className="ma-pv-check-item">
-                  <input
-                    type="checkbox"
-                    checked={checkedData.marksheet10}
-                    onChange={(e) => setCheckedData({ ...checkedData, marksheet10: e.target.checked })}
-                  />
-                  <span>10th Original Marksheet</span>
-                </label>
-                <label className="ma-pv-check-item">
-                  <input
-                    type="checkbox"
-                    checked={checkedData.marksheet11}
-                    onChange={(e) => setCheckedData({ ...checkedData, marksheet11: e.target.checked })}
-                  />
-                  <span>11th Original Marksheet</span>
-                </label>
-                <label className="ma-pv-check-item">
-                  <input
-                    type="checkbox"
-                    checked={checkedData.marksheet12}
-                    onChange={(e) => setCheckedData({ ...checkedData, marksheet12: e.target.checked })}
-                  />
-                  <span>12th Original Marksheet</span>
-                </label>
-                <label className="ma-pv-check-item">
-                  <input
-                    type="checkbox"
-                    checked={checkedData.incomeCert}
-                    onChange={(e) => setCheckedData({ ...checkedData, incomeCert: e.target.checked })}
-                  />
-                  <span>Income Certificate / Salary Slip</span>
-                </label>
-                <label className="ma-pv-check-item">
-                  <input
-                    type="checkbox"
-                    checked={checkedData.communityCert}
-                    onChange={(e) => setCheckedData({ ...checkedData, communityCert: e.target.checked })}
-                  />
-                  <span>Community Certificate</span>
-                </label>
-              </div>
-
-              <div className="ma-pv-check-col">
-                <label className="ma-pv-check-item">
-                  <input
-                    type="checkbox"
-                    checked={checkedData.aadhaarCard}
-                    onChange={(e) => setCheckedData({ ...checkedData, aadhaarCard: e.target.checked })}
-                  />
-                  <span>Aadhar Card</span>
-                </label>
-                <label className="ma-pv-check-item">
-                  <input
-                    type="checkbox"
-                    checked={checkedData.recommendationLetter}
-                    onChange={(e) => setCheckedData({ ...checkedData, recommendationLetter: e.target.checked })}
-                  />
-                  <span>School Recommendation Letter</span>
-                </label>
-                <label className="ma-pv-check-item">
-                  <input
-                    type="checkbox"
-                    checked={checkedData.firstGraduateCert}
-                    onChange={(e) => setCheckedData({ ...checkedData, firstGraduateCert: e.target.checked })}
-                  />
-                  <span>First Graduate Certificate</span>
-                </label>
-                <label className="ma-pv-check-item">
-                  <input
-                    type="checkbox"
-                    checked={checkedData.tc}
-                    onChange={(e) => setCheckedData({ ...checkedData, tc: e.target.checked })}
-                  />
-                  <span>Transfer Certificate (TC)</span>
-                </label>
-              </div>
-            </div>
-          </div>
-
-          {/* 2. Property Type & 3. Things noticed in the house */}
-          <div className="ma-pv-row-two-col">
-            {/* 2. Property Type */}
-            <div className="ma-pv-card" style={{ marginBottom: 0 }}>
-              <div className="ma-pv-card-head">
-                <div className="ma-pv-icon-circle">
-                  <Home size={17} strokeWidth={2.4} />
-                </div>
-                <h4 className="ma-pv-card-title">
-                  2. Property Type <span className="ma-pv-req">*</span>
-                </h4>
-              </div>
-
-              <div className="ma-pv-radio-group">
-                <label className="ma-pv-radio-item">
-                  <input
-                    type="radio"
-                    name="propertyType"
-                    value="Own House"
-                    checked={propertyType === "Own House"}
-                    onChange={() => setPropertyType("Own House")}
-                  />
-                  <span>Own House</span>
-                </label>
-                <label className="ma-pv-radio-item">
-                  <input
-                    type="radio"
-                    name="propertyType"
-                    value="Rented House"
-                    checked={propertyType === "Rented House"}
-                    onChange={() => setPropertyType("Rented House")}
-                  />
-                  <span>Rented House</span>
-                </label>
-              </div>
-            </div>
-
-            {/* 3. Things noticed in the house */}
-            <div className="ma-pv-card" style={{ marginBottom: 0 }}>
-              <div className="ma-pv-card-head">
-                <div className="ma-pv-icon-circle">
-                  <ListChecks size={17} strokeWidth={2.4} />
-                </div>
-                <h4 className="ma-pv-card-title">3. Things noticed in the house</h4>
-              </div>
-
-              <div className="ma-pv-things-list">
-                <label className="ma-pv-check-item">
-                  <input
-                    type="checkbox"
-                    checked={thingsNoticed.furnished}
-                    onChange={(e) => setThingsNoticed({ ...thingsNoticed, furnished: e.target.checked })}
-                  />
-                  <span>Well furnished house</span>
-                </label>
-                <label className="ma-pv-check-item">
-                  <input
-                    type="checkbox"
-                    checked={thingsNoticed.bikes}
-                    onChange={(e) => setThingsNoticed({ ...thingsNoticed, bikes: e.target.checked })}
-                  />
-                  <span>Bikes</span>
-                </label>
-                <label className="ma-pv-check-item">
-                  <input
-                    type="checkbox"
-                    checked={thingsNoticed.newGoods}
-                    onChange={(e) => setThingsNoticed({ ...thingsNoticed, newGoods: e.target.checked })}
-                  />
-                  <span>Newly bought goods (e.g., Washing Machine, TV, Fridge, etc.)</span>
-                </label>
-                <div className="ma-pv-other-row">
-                  <label className="ma-pv-check-item" style={{ flexShrink: 0 }}>
-                    <input
-                      type="checkbox"
-                      checked={thingsNoticed.other}
-                      onChange={(e) => setThingsNoticed({ ...thingsNoticed, other: e.target.checked })}
-                    />
-                    <span>Other</span>
-                  </label>
-                  <input
-                    type="text"
-                    className="ma-pv-specify-input"
-                    placeholder="Specify (e.g., Car, AC, etc.)"
-                    value={otherGoodsText}
-                    onChange={(e) => setOtherGoodsText(e.target.value)}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* 4. Upload Photos (Minimum 6 photos) */}
-          <div className="ma-pv-card">
-            <div className="ma-pv-card-head">
-              <div className="ma-pv-icon-circle">
-                <ImageIcon size={17} strokeWidth={2.4} />
-              </div>
-              <h4 className="ma-pv-card-title">
-                4. Upload Photos (Minimum 6 photos) <span className="ma-pv-req">*</span>
-              </h4>
-            </div>
-
-            <div className="ma-pv-photo-grid">
-              {photos.map((photo, idx) => (
-                <div
-                  key={idx}
-                  className={`ma-pv-photo-slot ${photo ? "has-photo" : ""}`}
-                  onClick={() => {
-                    setActivePhotoSlot(idx);
-                    setCameraModalOpen(true);
-                  }}
-                  title={photo ? `Photo ${idx + 1} captured - Click to retake` : `Click to take / add Photo ${idx + 1}`}
-                >
-                  {photo ? (
-                    <div className="ma-pv-photo-thumb-wrap">
-                      <img src={photo} alt={`Audit photo ${idx + 1}`} className="ma-pv-photo-thumb" />
-                      <span className="ma-pv-photo-badge">#{idx + 1}</span>
-                    </div>
-                  ) : (
-                    <div className="ma-pv-photo-empty-content">
-                      <Camera size={18} className="ma-pv-add-icon" />
-                      <span>Add Photo</span>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 5. Address Verified & 6. Verification Date */}
-          <div className="ma-pv-row-two-col">
-            {/* 5. Address Verified */}
-            <div className="ma-pv-card" style={{ marginBottom: 0 }}>
-              <div className="ma-pv-card-head">
-                <div className="ma-pv-icon-circle">
-                  <MapPin size={17} strokeWidth={2.4} />
-                </div>
-                <h4 className="ma-pv-card-title">
-                  5. Address Verified <span className="ma-pv-req">*</span>
-                </h4>
-              </div>
-
-              <div className="ma-pv-addr-wrap">
-                <input
-                  type="text"
-                  className="ma-pv-text-input"
-                  value={verifiedAddressText}
-                  onChange={(e) => setVerifiedAddressText(e.target.value)}
-                  placeholder="Enter address verification details (e.g., House located, landmarks, etc.)"
-                />
-                <button
-                  type="button"
-                  className={`ma-pv-live-loc-btn ${liveLocationVerified ? "is-verified" : ""}`}
-                  onClick={() => {
-                    setLiveLocationVerified(true);
-                    setSuccessToast("Live GPS Location fetched: 13.0598° N, 80.2764° E (Accuracy 3m)");
-                    setTimeout(() => setSuccessToast(null), 3500);
-                  }}
-                >
-                  <GoogleMapsPinIcon size={14} />
-                  <span>Live Location</span>
-                  {liveLocationVerified && <Check size={12} strokeWidth={3} />}
-                </button>
-              </div>
-            </div>
-
-            {/* 6. Verification Date */}
-            <div className="ma-pv-card" style={{ marginBottom: 0 }}>
-              <div className="ma-pv-card-head">
-                <div className="ma-pv-icon-circle">
-                  <Calendar size={17} strokeWidth={2.4} />
-                </div>
-                <h4 className="ma-pv-card-title">
-                  6. Verification Date <span className="ma-pv-req">*</span>
-                </h4>
-              </div>
-
-              <div className="ma-pv-date-wrap">
-                <input
-                  type="date"
-                  className="ma-pv-date-input"
-                  value={verificationDate}
-                  onChange={(e) => setVerificationDate(e.target.value)}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* 7. Volunteer Recommendation */}
-          <div className="ma-pv-card">
-            <div className="ma-pv-card-head">
-              <div className="ma-pv-icon-circle">
-                <Award size={17} strokeWidth={2.4} />
-              </div>
-              <h4 className="ma-pv-card-title">
-                7. Volunteer Recommendation <span className="ma-pv-req">*</span>
-              </h4>
-            </div>
-
-            <div className="ma-pv-radio-group ma-pv-radio-row">
-              <label className="ma-pv-radio-item">
-                <input
-                  type="radio"
-                  name="recommendation"
-                  value="Selected"
-                  checked={recommendation === "Selected"}
-                  onChange={() => setRecommendation("Selected")}
-                />
-                <span>Selected</span>
-              </label>
-              <label className="ma-pv-radio-item">
-                <input
-                  type="radio"
-                  name="recommendation"
-                  value="Not Selected"
-                  checked={recommendation === "Not Selected"}
-                  onChange={() => setRecommendation("Not Selected")}
-                />
-                <span>Not Selected</span>
-              </label>
-            </div>
-          </div>
-
-          {/* 8. Remarks */}
-          <div className="ma-pv-card">
-            <div className="ma-pv-card-head">
-              <div className="ma-pv-icon-circle">
-                <Edit3 size={17} strokeWidth={2.4} />
-              </div>
-              <h4 className="ma-pv-card-title">
-                8. Remarks <span className="ma-pv-req">*</span>
-              </h4>
-            </div>
-
-            <textarea
-              className="ma-pv-textarea"
-              rows={3}
-              value={formRemarks}
-              onChange={(e) => setFormRemarks(e.target.value)}
-              placeholder="Enter your remarks about the verification (e.g., family background, living conditions, etc.)"
-            />
-          </div>
-
-          {/* 9. Voice Recorder */}
-          <div className="ma-pv-card">
-            <div className="ma-pv-card-head">
-              <div className="ma-pv-icon-circle">
-                <Mic size={17} strokeWidth={2.4} />
-              </div>
-              <h4 className="ma-pv-card-title">9. Voice Recorder</h4>
-            </div>
-
-            <div className="ma-pv-recorder-body">
-              <div className="ma-pv-waveform-wrap">
-                <div className={`ma-pv-waveform ${voiceRecordingState === "recording" ? "is-active" : ""}`}>
-                  {[12, 20, 32, 16, 26, 38, 28, 18, 35, 22, 42, 30, 15, 24, 38, 20, 32, 16, 24, 36, 26, 14, 28, 22].map((h, i) => (
-                    <span
-                      key={i}
-                      className="ma-pv-wave-bar"
-                      style={{
-                        height: voiceRecordingState === "recording" ? `${Math.max(6, (h + (i % 3) * 5))}px` : `${h * 0.4}px`,
-                        background: i % 2 === 0 ? "#F59E0B" : "#CBD5E1",
-                      }}
-                    />
-                  ))}
-                </div>
-
-                <div className="ma-pv-record-timer">
-                  {String(Math.floor(recordingSeconds / 60)).padStart(2, "0")}:
-                  {String(recordingSeconds % 60).padStart(2, "0")} / 03:00
-                </div>
-              </div>
-
-              <div className="ma-pv-recorder-controls">
-                <button
-                  type="button"
-                  className={`ma-pv-rec-btn ${voiceRecordingState === "recording" ? "is-recording" : ""}`}
-                  onClick={() => {
-                    setVoiceRecordingState("recording");
-                    setVoiceSaved(false);
-                  }}
-                >
-                  <Play size={13} fill="currentColor" />
-                  <span>Start</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="ma-pv-rec-btn"
-                  onClick={() => setVoiceRecordingState("paused")}
-                  disabled={voiceRecordingState === "idle"}
-                >
-                  <Pause size={13} fill="currentColor" />
-                  <span>Pause</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="ma-pv-rec-btn ma-pv-rec-stop"
-                  onClick={() => setVoiceRecordingState("stopped")}
-                  disabled={voiceRecordingState === "idle"}
-                >
-                  <Square size={12} fill="currentColor" />
-                  <span>Stop</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="ma-pv-rec-btn ma-pv-rec-save"
-                  onClick={() => {
-                    setVoiceSaved(true);
-                    setVoiceRecordingState("stopped");
-                    setSuccessToast("Voice verification recording saved successfully.");
-                    setTimeout(() => setSuccessToast(null), 3500);
-                  }}
-                >
-                  <Save size={13} />
-                  <span>{voiceSaved ? "Saved ✓" : "Save"}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="ma-sv-bottom-spacer" aria-hidden="true" />
-        </div>
-      ) : (
-        <>
-          {/* 2. Banner Card (Fixed Upper Side - Contextual Header for each Tab) */}
-          <div className="ma-sv-banner-card">
+      {/* 2. Banner Card (Fixed Upper Side - Contextual Header for each Tab) */}
+      <div className="ma-sv-banner-card">
         <div className="ma-sv-banner-left">
           <div className="ma-sv-banner-shield">
             {activeTab === "personal" || activeTab === "family" ? (
@@ -2713,40 +2169,9 @@ export function StudentVerificationDetail({
         {/* Generous bottom spacer so all tab contents can be scrolled completely clear of the fixed bottom footer */}
         <div className="ma-sv-bottom-spacer" aria-hidden="true" />
       </div>
-    </>
-  )}
 
-  {/* 7. Fixed Bottom Action Buttons Bar (← Back & Proceed to Physical Verification →) */}
-  <div className="ma-sv-bottom-bar">
-    {showPhysicalForm ? (
-      <>
-        <button
-          type="button"
-          className="ma-sv-btn-back"
-          onClick={() => {
-            setShowPhysicalForm(false);
-            if (typeof window !== "undefined") {
-              const sc = document.querySelector(".ma-chat-scrollable-content");
-              if (sc) sc.scrollTop = 0;
-              window.scrollTo(0, 0);
-            }
-          }}
-        >
-          <ArrowLeft size={16} />
-          <span>Previous (Tele Verification)</span>
-        </button>
-
-        <button
-          type="button"
-          className="ma-sv-btn-proceed"
-          onClick={handlePhysicalFormSubmit}
-        >
-          <span>Review & Submit</span>
-          <ArrowRight size={16} />
-        </button>
-      </>
-    ) : (
-      <>
+      {/* 7. Fixed Bottom Action Buttons Bar (← Back & Proceed to Physical Verification →) */}
+      <div className="ma-sv-bottom-bar">
         <button type="button" className="ma-sv-btn-back" onClick={onBack}>
           <ArrowLeft size={16} />
           <span>Back</span>
@@ -2755,21 +2180,12 @@ export function StudentVerificationDetail({
         <button
           type="button"
           className="ma-sv-btn-proceed"
-          onClick={() => {
-            setShowPhysicalForm(true);
-            if (typeof window !== "undefined") {
-              const sc = document.querySelector(".ma-chat-scrollable-content");
-              if (sc) sc.scrollTop = 0;
-              window.scrollTo(0, 0);
-            }
-          }}
+          onClick={() => setAuditModalOpen(true)}
         >
           <span>Proceed to Physical Verification</span>
           <ArrowRight size={16} />
         </button>
-      </>
-    )}
-  </div>
+      </div>
 
       {/* =======================================================================
           8. MODAL: AADHAAR CARD DOCUMENT PREVIEW
@@ -3622,10 +3038,7 @@ export function StudentVerificationDetail({
           ======================================================================= */}
       <LiveDeviceCameraModal
         open={cameraModalOpen}
-        onClose={() => {
-          setCameraModalOpen(false);
-          setActivePhotoSlot(null);
-        }}
+        onClose={() => setCameraModalOpen(false)}
         title="Capture Residence Verification Photo"
         withGeotag={true}
         eventDetails={{
@@ -3637,14 +3050,6 @@ export function StudentVerificationDetail({
         }}
         onCapture={(dataUrl) => {
           setProofPhoto(dataUrl);
-          if (activePhotoSlot !== null) {
-            setPhotos((prev) => {
-              const next = [...prev];
-              next[activePhotoSlot] = dataUrl;
-              return next;
-            });
-            setActivePhotoSlot(null);
-          }
           setCameraModalOpen(false);
         }}
       />

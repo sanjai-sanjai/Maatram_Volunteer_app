@@ -623,75 +623,133 @@
 .ma-detail-actions {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 18px 0 10px;
+  gap: 14px;
+  margin: 18px 0 16px;
   width: 100%;
 }
 
 .ma-detail-actions-primary-row {
   display: grid;
   grid-template-columns: 1.15fr 1fr;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
 }
 
-.ma-detail-actions-primary-row .ma-primary,
-.ma-detail-btn-interested {
+.ma-details .ma-detail-actions .ma-detail-btn-interested,
+.ma-details .ma-detail-actions .ma-detail-btn-not-interested,
+.ma-details .ma-detail-actions .ma-detail-btn-guide {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 48px;
-  padding: 10px 14px;
-  font-size: 13.5px;
+  border-radius: 20px;
+  color: #FFFFFF;
   font-weight: 800;
-  border-radius: 999px;
-  background: #FEC802;
-  color: #0F172A;
-  box-shadow: 0 3px 10px rgba(254, 200, 2, 0.4);
-  border: none;
+  letter-spacing: 0.1px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  text-decoration: none;
   cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease, background 0.14s ease;
 }
 
-.ma-detail-actions-primary-row .ma-primary:hover,
-.ma-detail-btn-interested:hover {
+.ma-details .ma-detail-actions .ma-detail-btn-interested svg,
+.ma-details .ma-detail-actions .ma-detail-btn-not-interested svg,
+.ma-details .ma-detail-actions .ma-detail-btn-guide svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.2));
+}
+
+.ma-details .ma-detail-actions .ma-detail-btn-interested {
+  min-height: 56px;
+  padding: 10px 14px;
+  font-size: 16px;
+  line-height: 1.15;
+  color: #0F172A;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+  background: linear-gradient(180deg, #FFE033 0%, #FEC802 58%, #E6B200 100%);
+  border: 1.5px solid #D99B00;
+  box-shadow:
+    0 5px 0 #B87D00,
+    0 9px 18px rgba(234, 179, 8, 0.34),
+    inset 0 2px 3px rgba(255, 255, 255, 0.65),
+    inset 0 -4px 7px rgba(161, 98, 7, 0.18);
+}
+
+.ma-details .ma-detail-actions .ma-detail-btn-interested svg {
+  filter: none;
+}
+
+.ma-details .ma-detail-actions .ma-detail-btn-interested:hover {
+  background: linear-gradient(180deg, #FFE64D 0%, #FFD11A 58%, #F0BC00 100%);
+  color: #0F172A;
   transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(254, 200, 2, 0.5);
+  box-shadow:
+    0 6px 0 #B87D00,
+    0 12px 22px rgba(234, 179, 8, 0.42),
+    inset 0 2px 3px rgba(255, 255, 255, 0.72),
+    inset 0 -4px 7px rgba(161, 98, 7, 0.18);
+}
+
+.ma-details .ma-detail-actions .ma-detail-btn-interested:active {
+  transform: translateY(3px);
+  box-shadow:
+    0 2px 0 #B87D00,
+    0 4px 10px rgba(234, 179, 8, 0.28),
+    inset 0 2px 3px rgba(255, 255, 255, 0.5),
+    inset 0 -2px 5px rgba(161, 98, 7, 0.2);
+}
+
+.ma-detail-btn-interested span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
 }
 
 .ma-detail-btn-interested small {
-  font-size: 10.5px;
-  font-weight: 600;
-  color: #334155;
-  margin-left: 3px;
-  display: inline;
-}
-
-.ma-detail-actions-primary-row .ma-action,
-.ma-detail-btn-not-interested {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 48px;
-  padding: 10px 14px;
-  font-size: 13px;
+  font-size: 11.5px;
   font-weight: 700;
-  border-radius: 999px;
-  background: #FFFFFF;
-  color: #475569;
-  border: 1.5px solid #CBD5E1;
-  box-shadow: var(--mq-shadow-xs);
-  cursor: pointer;
-  transition: all 0.15s ease;
+  color: #1E293B;
+  margin-left: 0;
+  margin-top: 1px;
+  display: block;
 }
 
-.ma-detail-actions-primary-row .ma-action:hover,
-.ma-detail-btn-not-interested:hover {
-  background: #F8FAFC;
-  border-color: #94A3B8;
-  color: #0F172A;
+.ma-details .ma-detail-actions .ma-detail-btn-not-interested {
+  min-height: 56px;
+  padding: 10px 12px;
+  font-size: 15.5px;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #FF5555 0%, #EE3232 58%, #D62222 100%);
+  border: 1.5px solid #B91C1C;
+  box-shadow:
+    0 5px 0 #9E1B1B,
+    0 9px 18px rgba(220, 38, 38, 0.28),
+    inset 0 2px 3px rgba(255, 255, 255, 0.4),
+    inset 0 -4px 7px rgba(0, 0, 0, 0.16);
+}
+
+.ma-details .ma-detail-actions .ma-detail-btn-not-interested:hover {
+  background: linear-gradient(180deg, #FF6666 0%, #F43B3B 58%, #DF2929 100%);
+  border-color: #B91C1C;
+  color: #FFFFFF;
+  transform: translateY(-1px);
+  box-shadow:
+    0 6px 0 #9E1B1B,
+    0 12px 22px rgba(220, 38, 38, 0.34),
+    inset 0 2px 3px rgba(255, 255, 255, 0.46),
+    inset 0 -4px 7px rgba(0, 0, 0, 0.16);
+}
+
+.ma-details .ma-detail-actions .ma-detail-btn-not-interested:active {
+  transform: translateY(3px);
+  box-shadow:
+    0 2px 0 #9E1B1B,
+    0 4px 10px rgba(220, 38, 38, 0.24),
+    inset 0 2px 3px rgba(255, 255, 255, 0.28),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.18);
 }
 
 .ma-detail-actions-secondary-row {
@@ -700,34 +758,40 @@
   width: 100%;
 }
 
-.ma-detail-actions-secondary-row .ma-action,
-.ma-detail-btn-guide {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 42px;
+.ma-details .ma-detail-actions .ma-detail-btn-guide {
+  min-height: 50px;
   width: 100%;
   max-width: 280px;
-  padding: 8px 18px;
-  font-size: 12.5px;
-  font-weight: 700;
-  border-radius: 999px;
-  background: #F8FAFC;
-  color: #1E293B;
+  padding: 10px 22px;
+  font-size: 16px;
+  color: #0F172A;
+  text-shadow: none;
+  background: transparent;
   border: 1.5px solid #CBD5E1;
-  box-shadow: var(--mq-shadow-xs);
-  text-decoration: none;
-  cursor: pointer;
-  transition: all 0.15s ease;
+  box-shadow:
+    0 4px 0 #CBD5E1,
+    0 7px 14px rgba(15, 23, 42, 0.08);
 }
 
-.ma-detail-actions-secondary-row .ma-action:hover,
-.ma-detail-btn-guide:hover {
-  background: #FFFFFF;
-  border-color: #2563EB;
-  color: #2563EB;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.15);
+.ma-details .ma-detail-actions .ma-detail-btn-guide svg {
+  filter: none;
+}
+
+.ma-details .ma-detail-actions .ma-detail-btn-guide:hover {
+  background: rgba(15, 23, 42, 0.04);
+  border-color: #94A3B8;
+  color: #0F172A;
+  transform: translateY(-1px);
+  box-shadow:
+    0 5px 0 #94A3B8,
+    0 10px 18px rgba(15, 23, 42, 0.12);
+}
+
+.ma-details .ma-detail-actions .ma-detail-btn-guide:active {
+  transform: translateY(3px);
+  box-shadow:
+    0 1px 0 #94A3B8,
+    0 3px 6px rgba(15, 23, 42, 0.08);
 }
 
 .ma-feedback {
@@ -2009,7 +2073,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-width: 60%;
+  max-width: calc(100% - 76px);
 }
 
 .ma-action-motivate p {
@@ -2026,6 +2090,13 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+}
+
+.ma-action-fab-wrap--floating {
+  position: absolute;
+  right: 16px;
+  bottom: 24px;
+  z-index: 50;
 }
 
 /* Blurred background backdrop when FAB dropdown is open */
@@ -4780,7 +4851,19 @@
 }
 
 .ma-community-detail>.ma-primary {
-  min-height: 32px;
+  min-height: 54px;
+  padding: 14px 22px;
+  font-size: 16.5px;
+  font-weight: 800;
+  gap: 10px;
+  margin-top: 16px;
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(254, 200, 2, 0.38);
+}
+
+.ma-community-detail>.ma-primary svg {
+  width: 21px;
+  height: 21px;
 }
 
 .ma-fund-title>svg {
@@ -5187,8 +5270,7 @@
 .ma-tour-card-wrap--fab {
   width: 100%;
   max-width: 360px;
-  margin-left: auto;
-  margin-right: 14px;
+  margin: 0;
   display: flex;
   flex-direction: column;
   animation: ma-tour-slide-up 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);

@@ -83,6 +83,7 @@ export function ChatScreen({ id }: { id: string }) {
     return "chats";
   });
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [fabOpen, setFabOpen] = useState(false);
   const [showActionCentreGuide, setShowActionCentreGuide] = useState(true);
   const [showFabGuide, setShowFabGuide] = useState(false);
   const [reportedIssues, setReportedIssues] = useState<
@@ -125,6 +126,7 @@ export function ChatScreen({ id }: { id: string }) {
         setTimeout(() => setShowFabGuide(true), 350);
       } else {
         setShowFabGuide(false);
+        setFabOpen(false);
       }
     }
   }
@@ -353,10 +355,7 @@ export function ChatScreen({ id }: { id: string }) {
               setAttendanceModalOpen(true);
             }}
             onUploadProof={() => setProofModalOpen(true)}
-            onReport={() => setReportModalOpen(true)}
-            onFeedback={() => setFeedbackModalOpen(true)}
             reportedIssues={reportedIssues}
-            isFabGuideActive={showFabGuide}
           />
         ) : activeTab === "assigned" && isPhysicalVerification ? (
           <AssignedStudentsView community={c} />
@@ -523,6 +522,18 @@ export function ChatScreen({ id }: { id: string }) {
           </>
         )}
       </div>
+
+    {/* 3. FIXED FLOATING ACTION BUTTON (Only during Action Centre view) */}
+    {activeTab === "action" && (
+      <ActionCentreFab
+        fabOpen={fabOpen}
+        setFabOpen={setFabOpen}
+        isFabGuideActive={showFabGuide}
+        onUploadProof={() => setProofModalOpen(true)}
+        onReport={() => setReportModalOpen(true)}
+        onFeedback={() => setFeedbackModalOpen(true)}
+      />
+    )}
 
     {/* 3. FIXED BOTTOM COMPOSER (Only during Chats view) */}
     {activeTab === "chats" && (
@@ -2435,29 +2446,23 @@ function ThankNoteCertificateModal({
   );
 }
 
-function ActionCentreView({
-  onMarkAttendance,
+function ActionCentreFab({
+  fabOpen,
+  setFabOpen,
+  isFabGuideActive = false,
   onUploadProof,
   onReport,
   onFeedback,
-  reportedIssues = [],
-  isFabGuideActive = false,
 }: {
-  onMarkAttendance: () => void;
+  fabOpen: boolean;
+  setFabOpen: (open: boolean) => void;
+  isFabGuideActive?: boolean;
   onUploadProof: () => void;
   onReport: () => void;
   onFeedback: () => void;
-  reportedIssues?: Array<{ id: string; category: string; description: string; priority: string; time: string }>;
-  isFabGuideActive?: boolean;
 }) {
-  const [fabOpen, setFabOpen] = useState(false);
-  const [rejectedProofModalOpen, setRejectedProofModalOpen] = useState(false);
-  const [fundingModalOpen, setFundingModalOpen] = useState(false);
-  const [thankNoteModalOpen, setThankNoteModalOpen] = useState(false);
-
   return (
-    <div className="ma-action-centre-view">
-      {/* Blurred background backdrop overlay when FAB dropdown is open */}
+    <>
       {fabOpen && (
         <div
           className="ma-action-backdrop"
@@ -2466,6 +2471,106 @@ function ActionCentreView({
         />
       )}
 
+      <div className="ma-action-fab-wrap ma-action-fab-wrap--floating">
+        {fabOpen && (
+          <div className="ma-action-popup-menu" role="menu">
+            <button
+              type="button"
+              className="ma-action-popup-item"
+              onClick={() => {
+                setFabOpen(false);
+                onUploadProof();
+              }}
+            >
+              <div className="ma-action-popup-icon">
+                <Camera size={20} strokeWidth={2.2} />
+              </div>
+              <div className="ma-action-popup-text">
+                <b>Upload Proof</b>
+                <small>Submit geotag photos with GPS watermark</small>
+              </div>
+            </button>
+
+            <Link
+              to="/fund-request"
+              className="ma-action-popup-item"
+              style={{ textDecoration: "none", color: "inherit" }}
+              onClick={() => setFabOpen(false)}
+            >
+              <div className="ma-action-popup-icon">
+                <Wallet size={20} strokeWidth={2.2} />
+              </div>
+              <div className="ma-action-popup-text">
+                <b>Request Funding</b>
+                <small>Ask for financial reimbursement</small>
+              </div>
+            </Link>
+
+            <button
+              type="button"
+              className="ma-action-popup-item"
+              onClick={() => {
+                setFabOpen(false);
+                onReport();
+              }}
+            >
+              <div className="ma-action-popup-icon">
+                <AlertTriangle size={20} strokeWidth={2.2} />
+              </div>
+              <div className="ma-action-popup-text">
+                <b>Submit a Report</b>
+                <small>Report an issue to coordinator</small>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className="ma-action-popup-item"
+              onClick={() => {
+                setFabOpen(false);
+                onFeedback();
+              }}
+            >
+              <div className="ma-action-popup-icon">
+                <Sparkles size={20} strokeWidth={2.2} />
+              </div>
+              <div className="ma-action-popup-text">
+                <b>Submit Feedback</b>
+                <small>Share your volunteer drive experience</small>
+              </div>
+            </button>
+          </div>
+        )}
+
+        <button
+          type="button"
+          id="ma-action-fab-button"
+          className={`ma-action-fab ${fabOpen ? "is-open" : ""} ${isFabGuideActive ? "is-tour-spotlight" : ""}`}
+          onClick={() => setFabOpen(!fabOpen)}
+          aria-label="Toggle action shortcuts"
+        >
+          <Plus size={28} strokeWidth={2.5} />
+        </button>
+      </div>
+    </>
+  );
+}
+
+function ActionCentreView({
+  onMarkAttendance,
+  onUploadProof,
+  reportedIssues = [],
+}: {
+  onMarkAttendance: () => void;
+  onUploadProof: () => void;
+  reportedIssues?: Array<{ id: string; category: string; description: string; priority: string; time: string }>;
+}) {
+  const [rejectedProofModalOpen, setRejectedProofModalOpen] = useState(false);
+  const [fundingModalOpen, setFundingModalOpen] = useState(false);
+  const [thankNoteModalOpen, setThankNoteModalOpen] = useState(false);
+
+  return (
+    <div className="ma-action-centre-view">
       {/* 1. Hero Card - Luxury Gold-Bordered Pill Banner */}
       <section className="ma-action-hero" aria-label="Volunteer Hours Summary">
         <HoursCounter />
@@ -2661,7 +2766,7 @@ function ActionCentreView({
         </div>
       </div>
 
-      {/* 4. Footer Motivational Text + FAB with Popup */}
+      {/* 4. Footer Motivational Text */}
       <div className="ma-action-footer">
         <div className="ma-action-motivate">
           <p>
@@ -2677,88 +2782,6 @@ function ActionCentreView({
               strokeLinecap="round"
             />
           </svg>
-        </div>
-
-        <div className="ma-action-fab-wrap">
-          {fabOpen && (
-            <div className="ma-action-popup-menu" role="menu">
-              <button
-                type="button"
-                className="ma-action-popup-item"
-                onClick={() => {
-                  setFabOpen(false);
-                  onUploadProof();
-                }}
-              >
-                <div className="ma-action-popup-icon">
-                  <Camera size={20} strokeWidth={2.2} />
-                </div>
-                <div className="ma-action-popup-text">
-                  <b>Upload Proof</b>
-                  <small>Submit geotag photos with GPS watermark</small>
-                </div>
-              </button>
-
-              <Link
-                to="/fund-request"
-                className="ma-action-popup-item"
-                style={{ textDecoration: "none", color: "inherit" }}
-                onClick={() => setFabOpen(false)}
-              >
-                <div className="ma-action-popup-icon">
-                  <Wallet size={20} strokeWidth={2.2} />
-                </div>
-                <div className="ma-action-popup-text">
-                  <b>Request Funding</b>
-                  <small>Ask for financial reimbursement</small>
-                </div>
-              </Link>
-
-              <button
-                type="button"
-                className="ma-action-popup-item"
-                onClick={() => {
-                  setFabOpen(false);
-                  onReport();
-                }}
-              >
-                <div className="ma-action-popup-icon">
-                  <AlertTriangle size={20} strokeWidth={2.2} />
-                </div>
-                <div className="ma-action-popup-text">
-                  <b>Submit a Report</b>
-                  <small>Report an issue to coordinator</small>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                className="ma-action-popup-item"
-                onClick={() => {
-                  setFabOpen(false);
-                  onFeedback();
-                }}
-              >
-                <div className="ma-action-popup-icon">
-                  <Sparkles size={20} strokeWidth={2.2} />
-                </div>
-                <div className="ma-action-popup-text">
-                  <b>Submit Feedback</b>
-                  <small>Share your volunteer drive experience</small>
-                </div>
-              </button>
-            </div>
-          )}
-
-          <button
-            type="button"
-            id="ma-action-fab-button"
-            className={`ma-action-fab ${fabOpen ? "is-open" : ""} ${isFabGuideActive ? "is-tour-spotlight" : ""}`}
-            onClick={() => setFabOpen(!fabOpen)}
-            aria-label="Toggle action shortcuts"
-          >
-            <Plus size={28} strokeWidth={2.5} />
-          </button>
         </div>
       </div>
 
@@ -3074,9 +3097,14 @@ function FabTourModal({
 
   if (!open || !rect) return null;
 
-  const arrowLeft = rect.left + rect.width / 2 - 11;
-  const arrowTop = rect.top - 12;
-  const cardBottom = window.innerHeight - rect.top + 14;
+  const vw = typeof window !== "undefined" ? window.innerWidth : 412;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 844;
+  const cardWidth = Math.min(360, vw - 24);
+  const cardLeft = Math.max(12, Math.min(vw - cardWidth - 12, rect.left + rect.width - cardWidth + 4));
+  const arrowLeft = Math.max(16, Math.min(vw - 38, rect.left + rect.width / 2 - 11));
+  const arrowTop = Math.max(12, Math.min(vh - 30, rect.top - 12));
+  const cardBottom = Math.max(88, Math.min(vh - 200, vh - rect.top + 14));
+  const cardMaxHeight = Math.max(200, vh - cardBottom - 16);
 
   return (
     <div
@@ -3154,11 +3182,12 @@ function FabTourModal({
         className="ma-tour-card-wrap--fab"
         style={{
           position: "fixed",
-          left: 16,
-          right: 14,
+          left: cardLeft,
+          width: cardWidth,
           bottom: cardBottom,
-          maxWidth: 360,
-          marginLeft: "auto",
+          maxHeight: cardMaxHeight,
+          overflowY: "auto",
+          margin: 0,
           zIndex: 3,
         }}
         onClick={(e) => e.stopPropagation()}
