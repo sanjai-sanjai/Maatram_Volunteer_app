@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="theme.css"><style>
+body{background:#fbfaf6}.wrap{display:flex;width:1440px;min-height:760px}
+.side{width:230px;background:#fff;border-right:1px solid var(--bs);padding:20px 14px}
+.side img{width:150px;margin-bottom:18px}.side div{padding:10px 12px;border-radius:12px;font-size:13px;font-weight:600;color:var(--navy);margin-bottom:4px}.side .on{background:var(--y);color:var(--ink)}
+.main{flex:1;padding:22px 26px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:14px}
+.g2{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-top:16px}
+.kpi b{font-size:26px}
+.gauge{width:170px;height:85px;border-radius:170px 170px 0 0;background:conic-gradient(from 270deg at 50% 100%,var(--g) 0 64deg,var(--y) 64deg 110deg,var(--div) 110deg 180deg,transparent 180deg);margin:6px auto 0;position:relative}
+.gauge::after{content:"";position:absolute;left:25px;right:25px;bottom:0;top:25px;border-radius:120px 120px 0 0;background:#fff}
+table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:9px 6px;text-align:left;border-bottom:1px solid var(--bs)}th{font-size:10.5px;color:var(--muted);font-weight:600;text-transform:uppercase}
+.spark{display:inline-block;width:70px;height:18px;vertical-align:middle}
+.stars{color:var(--gold);font-size:15px;letter-spacing:2px}
+</style></head><body><div class="wrap">
+<div class="side"><img src="../../public/assets/brand/maatram-foundation-logo.png"><div>🏠 Dashboard</div><div>📣 Opportunities</div><div>✅ Approvals</div><div>👥 Volunteers</div><div class="on">🎮 Gamification Insights</div><div>📊 Reports</div><div>⚙ Settings</div></div>
+<div class="main">
+<div class="row between"><div><h1 style="font-size:24px">Gamification Insights</h1><small class="muted">Admissions Season 2026 · Fairness, reliability and retention at a glance</small></div><span class="btn" style="padding:0 18px">⬇ Export Season Report</span></div>
+
+<div class="g3">
+ <div class="card"><div class="label">⚖️ Opportunity Equity Meter</div><div class="gauge"></div><div style="text-align:center;margin-top:-26px;position:relative"><b style="font-size:24px">36%</b><br><small class="muted">of slots went to first-timers</small></div><div class="pill g" style="margin-top:10px">▲ from 9% before Fair Turn</div><small class="muted" style="display:block;margin-top:6px">⚠ Top 10% hold 31% of slots (target &lt; 25%)</small></div>
+ <div class="card"><div class="label">⭐ Approve quest · quality rating</div><b style="font-size:14px;display:block;margin-top:8px">Aravindhan T · Physical Verification</b><small class="muted">Ariyalur · 5h 40m geo-verified · 3 photos</small><div class="stars" style="margin:8px 0">★★★★★</div><small>Seeds: 40 × <b>1.5</b> = <b class="seed">60 🌱</b></small><div class="row" style="margin-top:10px"><span class="btn" style="flex:1;height:36px">Approve & send thanks</span><span class="btn ghost" style="height:36px;padding:0 12px">Reject</span></div></div>
+ <div class="card"><div class="label">📞 Ready to call · Panel & Mock</div><table><tr><th>Name</th><th>Level</th><th>Status</th></tr><tr><td>Priya S</td><td>Panelist</td><td><span class="pill g">Available</span></td></tr><tr><td>Divya R</td><td>Mock Int.</td><td><span class="pill g">Available</span></td></tr><tr><td>Rahul V</td><td>Panelist</td><td><span class="pill r">Do not contact</span></td></tr><tr><td>Kishore K</td><td>Mock Int.</td><td><span class="pill">Exams till Dec</span></td></tr></table></div>
+</div>
+
+<div class="g2">
+ <div class="card"><div class="row between"><div class="label">📡 Drift Radar · alumni going quiet</div><small class="muted">consent-based outreach only</small></div>
+ <table><tr><th>Volunteer</th><th>Type</th><th>Active seasons</th><th>Response trend</th><th>Likely reason</th><th>Action</th></tr>
+ <tr><td><b>Mani A</b></td><td>Alumni · Infosys</td><td>3 / 4</td><td><svg class="spark"><polyline points="0,4 18,5 36,9 54,13 70,16" fill="none" stroke="#E53935" stroke-width="2"/></svg></td><td>Location mismatch</td><td><span class="pill">🎯 Send comeback quest</span></td></tr>
+ <tr><td><b>Ramya S</b></td><td>Student</td><td>2 / 4</td><td><svg class="spark"><polyline points="0,3 18,6 36,6 54,12 70,15" fill="none" stroke="#E53935" stroke-width="2"/></svg></td><td>Semester exams</td><td><span class="pill b">Pocket tasks</span></td></tr>
+ <tr><td><b>Elango Y</b></td><td>Alumni · TCS</td><td>4 / 4</td><td><svg class="spark"><polyline points="0,14 18,11 36,9 54,6 70,4" fill="none" stroke="#20B83A" stroke-width="2"/></svg></td><td>—</td><td><span class="pill g">Healthy</span></td></tr>
+ <tr><td><b>Nithya E</b></td><td>Alumni</td><td>1 / 4</td><td><svg class="spark"><polyline points="0,4 18,8 36,12 54,15 70,16" fill="none" stroke="#E53935" stroke-width="2"/></svg></td><td>Opted out</td><td><span class="pill r">Do not contact</span></td></tr></table></div>
+ <div class="card"><div class="row between"><div class="label">🏢 Employer Impact Ledger</div><small class="muted">CSR-ready</small></div>
+ <table><tr><th>Company</th><th>Volunteers</th><th>Verified hrs</th><th></th></tr>
+ <tr><td><b>Infosys</b></td><td>18</td><td>412</td><td><span class="pill">Share report ↗</span></td></tr>
+ <tr><td><b>TCS</b></td><td>14</td><td>356</td><td><span class="pill">Share report ↗</span></td></tr>
+ <tr><td><b>Zoho</b></td><td>9</td><td>228</td><td><span class="pill">Share report ↗</span></td></tr>
+ <tr><td><b>Cognizant</b></td><td>7</td><td>164</td><td><span class="pill">Share report ↗</span></td></tr></table>
+ <div class="row" style="margin-top:12px;gap:16px"><div><b style="font-size:20px">63%</b><br><small class="muted">alumni active 2+ seasons</small></div><div><b style="font-size:20px">92%</b><br><small class="muted">show-up reliability</small></div><div><b style="font-size:20px">41</b><br><small class="muted">Ripple chains</small></div></div></div>
+</div>
+</div></div></body></html>

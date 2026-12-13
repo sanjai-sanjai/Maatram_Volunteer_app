@@ -1,7 +1,8 @@
-- Maatram UI styling lives in src/styles/*.css (supplied design-system tokens/components/dashboard + screens.css) imported from src/styles.css; reuse those classes and src/components/mq.tsx rather than ad hoc styles — why: the brief requires fidelity to the supplied design system.
-- All app data is frontend mock data in src/data/mock.ts; no backend — why: the brief is frontend-only.
-- Additional screens use scoped ma-* classes in src/styles/additional.css and shared controls in additional-shared.tsx — why: the original nine screens must retain their appearance.
-- Impact Arena uses its own scoped ma-impact styles and centralized frontend mock leaderboard data — why: reference-specific presentation must not change other screens.
-- MaatramState wraps the root outlet and holds session-only registration, attendance, chat and fund-request state — why: connected screens must reflect local changes without persistence or backend dependencies.
-- Admin Side lives under /admin (src/routes/admin._.tsx) with scoped ad-_ styles in src/styles/admin.css, shared pieces in src/components/admin/, mock data in src/data/admin-mock.ts, and session-only AdminState provided by the /admin layout — why: keeps admin separate from the student screens while sharing one app.
-- Admin Volunteer section lives at /admin/volunteers (index with ?tab, review/$id, $id profile) using scoped vl-* styles in src/styles/volunteers.css, components in src/components/admin/volunteers.tsx and data in src/data/volunteers-mock.ts — why: matches the volunteer reference screens without affecting other admin pages.
+- The app is Flutter only and lives in flutter_app/ (Android, iOS, web) — why: the original React app was fully ported and removed on 2026-12-13.
+- Import package:material_ui/material_ui.dart, not flutter/material.dart — why: the latter is deprecated in Flutter 3.50.
+- All app data is mock data in flutter_app/assets/data/*.json loaded by MockData; no backend, state is session-only — why: the brief is frontend-only.
+- Reuse the design tokens and shared widgets (core/theme/tokens.dart, shared/widgets/, features/admin/admin_ui.dart, volunteers_ui.dart, community/adc_ui.dart) instead of ad hoc styles — why: the brief requires fidelity to the supplied design system.
+- Never import dart:io in app code; use core/platform/local_media.dart for captured files — why: dart:io breaks the web build.
+- Use shared/widgets/motion.dart for entrance and press animations, and FloatingPanel for dropdowns — why: they reproduce the original motion and must not push page content.
+- When using Semantics(excludeSemantics: true) on a button, also pass onTap — why: otherwise screen readers cannot press it.
+- Run flutter analyze and flutter test before finishing — why: the tests render every route and guard past visual bugs.
