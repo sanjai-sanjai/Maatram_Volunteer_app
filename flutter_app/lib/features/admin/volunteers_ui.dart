@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/theme/tokens.dart';
@@ -67,6 +68,37 @@ bool matchesSearch(Json v, String q) {
     'id',
     'status',
   ].any((k) => (v[k] as String).toLowerCase().contains(t));
+}
+
+/// Fills in what the volunteer cards show for a real student record.
+Json rosterVolunteer(Json s) {
+  final hours = s['hours'] as num;
+  final names = (s['activityNames'] as List).cast<String>();
+  const avatar = '/assets/dashboard/avatar-generic.png';
+  return {
+    ...s,
+    'email': s['email'] ?? '',
+    'phone': s['phone'] ?? '',
+    'avatar': avatar,
+    'photo': avatar,
+    'tier': hours >= 40
+        ? 'Tier 1 Volunteer'
+        : (hours >= 15 ? 'Tier 2 Volunteer' : 'Tier 3 Volunteer'),
+    'joined': s['joined'] ?? 'Not signed in yet',
+    'availability': s['available'] == false
+        ? 'Not available right now'
+        : 'Available',
+    'about': [
+      if (s['department'] != null) '${s['department']}',
+      if (s['year'] != null) '${s['year']}',
+      if (names.isEmpty)
+        'No activities recorded yet.'
+      else
+        'Activities: ${names.join(', ')}.',
+    ].join(' • '),
+    'recent': s['recent'] ?? const <Json>[],
+    'pending': false,
+  };
 }
 
 /// Session-only volunteer store (React: module-level `approved` list +
@@ -380,9 +412,15 @@ class _VolunteerHeaderState extends State<VolunteerHeader> {
               decoration: vlPopDecoration(),
               child: Column(
                 children: [
-                  for (final (i, (icon, text)) in const [
-                    ('ShieldCheck', '18 volunteer profiles await verification'),
-                    ('Users', '42 new volunteers joined this week'),
+                  for (final (i, (icon, text)) in [
+                    (
+                      'ShieldCheck',
+                      '${Live.on ? volunteerCounts['verification'] : 18} volunteer profiles await verification',
+                    ),
+                    (
+                      'Users',
+                      '${Live.on ? (MockData.I.admin['adminStats'] as Json)['newVolunteersWeek'] : 42} new volunteers joined this week',
+                    ),
                   ].indexed) ...[
                     if (i > 0) const SizedBox(height: 6),
                     Container(
@@ -637,7 +675,7 @@ class VolunteerCategories extends StatelessWidget {
           cat(
             'all',
             const Lucide('UsersRound', size: 28, color: Vl.ink),
-            'All\nVolunteers\n(4,500)',
+            'All\nVolunteers\n(${Live.on ? formatEnIn(volunteerCounts['all'] as num) : '4,500'})',
           ),
           const SizedBox(width: 8),
           cat(
@@ -650,7 +688,7 @@ class VolunteerCategories extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
             ),
-            'Active\n(286)',
+            'Active\n(${Live.on ? formatEnIn(volunteerCounts['active'] as num) : 286})',
           ),
           const SizedBox(width: 8),
           cat(
@@ -847,7 +885,16 @@ class _VlSearchBarState extends State<VlSearchBar> {
                     style: vlText(13, weight: FontWeight.w700),
                   ),
                 ),
-                for (final f in const ['All', 'Student', 'Employee'])
+                for (final f
+                    in Live.on
+                        ? const [
+                            'All',
+                            'Student',
+                            'Alumni Volunteer',
+                            'Coordinator',
+                            'Mentor',
+                          ]
+                        : const ['All', 'Student', 'Employee'])
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Material(
@@ -1117,25 +1164,38 @@ extension on Widget {
 }
 
 class VlPagination extends StatefulWidget {
-  const VlPagination({super.key, required this.total});
+  const VlPagination({super.key, required this.total, this.page, this.onPage});
   final int total;
+
+  /// Set for real lists: the current page and what to do when it changes.
+  final int? page;
+  final ValueChanged<int>? onPage;
 
   @override
   State<VlPagination> createState() => _VlPaginationState();
 }
 
 class _VlPaginationState extends State<VlPagination> {
-  int _p = 1;
+  int _local = 1;
+  int get _p => widget.page ?? _local;
+
+  void _go(int p) {
+    if (p == _p) return;
+    widget.onPage == null ? setState(() => _local = p) : widget.onPage!(p);
+  }
 
   @override
   void didUpdateWidget(covariant VlPagination oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.total != widget.total) _p = 1;
+    if (oldWidget.total != widget.total) _local = 1;
   }
 
   @override
   Widget build(BuildContext context) {
-    final last = (widget.total / 10).ceil();
+    final last = math.max(1, (widget.total / 10).ceil());
+    // Page 1 to 3 at the start, then a window around the current page.
+    final first = math.max(1, math.min(_p - 1, last - 2));
+    final near = [for (var n = first; n <= math.min(first + 2, last); n++) n];
     Widget btn(
       Widget child,
       VoidCallback onTap, {
@@ -1176,7 +1236,7 @@ class _VlPaginationState extends State<VlPagination> {
         runSpacing: 8,
         children: [
           Text(
-            'Showing ${(_p - 1) * 10 + 1} – ${_p * 10} of ${formatEnIn(widget.total)} volunteers',
+            'Showing ${widget.total == 0 ? 0 : (_p - 1) * 10 + 1} – ${math.min(_p * 10, widget.total)} of ${formatEnIn(widget.total)} volunteers',
             style: vlText(13, color: Vl.navy),
           ),
           Row(
@@ -1184,24 +1244,26 @@ class _VlPaginationState extends State<VlPagination> {
             children: [
               btn(
                 const Lucide('ChevronLeft', size: 16, color: Vl.ink),
-                () => setState(() => _p = math.max(1, _p - 1)),
+                () => _go(math.max(1, _p - 1)),
                 label: 'Previous page',
               ),
-              for (final n in const [1, 2, 3]) ...[
+              for (final n in near) ...[
                 const SizedBox(width: 5),
-                btn(num(n), () => setState(() => _p = n), on: _p == n),
+                btn(num(n), () => _go(n), on: _p == n),
               ],
-              const SizedBox(width: 5),
-              Text(
-                '•••',
-                style: vlText(13, color: Vl.navy, letterSpacingEm: 0.08),
-              ),
-              const SizedBox(width: 5),
-              btn(num(last), () => setState(() => _p = last), on: _p == last),
+              if (near.last < last) ...[
+                const SizedBox(width: 5),
+                Text(
+                  '•••',
+                  style: vlText(13, color: Vl.navy, letterSpacingEm: 0.08),
+                ),
+                const SizedBox(width: 5),
+                btn(num(last), () => _go(last)),
+              ],
               const SizedBox(width: 5),
               btn(
                 const Lucide('ChevronRight', size: 16, color: Vl.ink),
-                () => setState(() => _p = math.min(last, _p + 1)),
+                () => _go(math.min(last, _p + 1)),
                 label: 'Next page',
               ),
             ],
@@ -1864,7 +1926,9 @@ class ActivityItem extends StatelessWidget {
                     children: [
                       const Lucide('CalendarDays', size: 16, color: Vl.ink),
                       const SizedBox(width: 5),
-                      Text(a['date'] as String, style: vlText(13)),
+                      Flexible(
+                        child: Text(a['date'] as String, style: vlText(13)),
+                      ),
                     ],
                   ),
                   Row(
@@ -1872,7 +1936,9 @@ class ActivityItem extends StatelessWidget {
                     children: [
                       const Lucide('MapPin', size: 16, color: Vl.ink),
                       const SizedBox(width: 5),
-                      Text(a['location'] as String, style: vlText(13)),
+                      Flexible(
+                        child: Text(a['location'] as String, style: vlText(13)),
+                      ),
                     ],
                   ),
                 ],

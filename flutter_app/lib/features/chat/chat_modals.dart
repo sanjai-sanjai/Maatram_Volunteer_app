@@ -8,9 +8,14 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/assets.dart';
+import '../../core/backend/auth_store.dart' show accountError;
+import '../../core/data/mock_data.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
+import '../../shared/media/geotag_proof_flow.dart'
+    show DeviceLocation, fetchDeviceLocation;
 import '../../shared/widgets/motion.dart';
+import '../account/account_ui.dart' show FormError;
 
 /// Modals from `chat-screen.tsx` that share the `.ma-assigned-modal` shell.
 
@@ -475,7 +480,8 @@ Future<bool?> showGpsAttendanceModal(
   BuildContext context, {
   required String eventName,
   required bool initialAttended,
-  required VoidCallback onConfirmed,
+  required Future<Json> Function(DeviceLocation? at) onConfirmed,
+  Json? live,
 }) {
   return showAssignedModal<bool>(
     context,
@@ -486,6 +492,7 @@ Future<bool?> showGpsAttendanceModal(
       eventName: eventName,
       initialAttended: initialAttended,
       onConfirmed: onConfirmed,
+      live: live,
     ),
   );
 }
@@ -495,10 +502,16 @@ class _GpsAttendance extends StatefulWidget {
     required this.eventName,
     required this.initialAttended,
     required this.onConfirmed,
+    this.live,
   });
   final String eventName;
   final bool initialAttended;
-  final VoidCallback onConfirmed;
+
+  /// Records the attendance. Gets the phone's position when signed in.
+  final Future<Json> Function(DeviceLocation? at) onConfirmed;
+
+  /// The event's Action Centre data; null in the demo.
+  final Json? live;
 
   @override
   State<_GpsAttendance> createState() => _GpsAttendanceState();
@@ -509,7 +522,18 @@ class _GpsAttendanceState extends State<_GpsAttendance>
   late String _step = widget.initialAttended ? 'confirmed' : 'precision';
   String _precision = 'high';
   int _phase = 0;
-  int _distance = 300;
+  late int _distance = widget.live == null
+      ? 300
+      : (_att?['distance'] as num? ?? _radius).toInt();
+  String? _error;
+  DeviceLocation? _at;
+  late String _markedAt = '${_att?['markedAt'] ?? ''}';
+
+  Json? get _event => widget.live?['event'] as Json?;
+  Json? get _att => widget.live?['attendance'] as Json?;
+  num get _radius => _event?['radius'] as num? ?? 300;
+  String get _accuracy => _at == null ? '…' : '±${_at!.accuracy} m';
+
   String _status = 'Calibrating High-Precision GPS...';
   final List<Timer> _timers = [];
   late final AnimationController _loop = AnimationController(
@@ -517,7 +541,55 @@ class _GpsAttendanceState extends State<_GpsAttendance>
     duration: const Duration(milliseconds: 2400),
   )..repeat();
 
+  /// Reads the real position and lets the server measure the distance.
+  Future<void> _scanLive() async {
+    setState(() {
+      _step = 'scanning';
+      _error = null;
+      _phase = 1;
+      _distance = _radius.toInt();
+      _status = 'Reading your location…';
+    });
+    try {
+      final at = await fetchDeviceLocation(
+        timeout: const Duration(seconds: 20),
+      );
+      if (!mounted) return;
+      if (at == null) {
+        throw const FormatException(
+          'Your location could not be read. Turn on location and allow access for this app, then try again.',
+        );
+      }
+      setState(() {
+        _at = at;
+        _phase = 2;
+        _status = 'Measuring the distance to the event…';
+      });
+      final r = await widget.onConfirmed(at);
+      if (!mounted) return;
+      setState(() {
+        _phase = 4;
+        _distance = (r['distance'] as num).toInt();
+        _markedAt = '${r['markedAt']}';
+        _status = 'Verified! You are $_distance m from the event.';
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      if (mounted) setState(() => _step = 'confirmed');
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _step = 'precision';
+          _error = accountError(e);
+        });
+      }
+    }
+  }
+
   void _startScan() {
+    if (widget.live != null) {
+      _scanLive();
+      return;
+    }
     setState(() => _step = 'scanning');
     void at(int ms, VoidCallback f) => _timers.add(
       Timer(Duration(milliseconds: ms), () {
@@ -546,7 +618,7 @@ class _GpsAttendanceState extends State<_GpsAttendance>
     });
     at(3900, () {
       _step = 'confirmed';
-      widget.onConfirmed();
+      widget.onConfirmed(null);
     });
   }
 
@@ -746,7 +818,9 @@ class _GpsAttendanceState extends State<_GpsAttendance>
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              'Chembarambakkam Lake Bund, Chennai',
+                              _event == null
+                                  ? 'Chembarambakkam Lake Bund, Chennai'
+                                  : '${_event!['fullLocation']}',
                               style: _t(11.5, color: const Color(0xFF475569)),
                             ),
                           ),
@@ -757,7 +831,7 @@ class _GpsAttendanceState extends State<_GpsAttendance>
                         spacing: 8,
                         runSpacing: 6,
                         children: [
-                          _chip('Allowed Radius:', '300 meters'),
+                          _chip('Allowed Radius:', '$_radius meters'),
                           _chip('Perimeter:', 'Strict Geofence'),
                         ],
                       ),
@@ -799,10 +873,15 @@ class _GpsAttendanceState extends State<_GpsAttendance>
                   ),
                   child: Column(
                     children: [
-                      for (final t in const [
-                        'Hardware GPS Sensor Active',
-                        'Digital Compass & Gyroscope Calibrated',
-                        'Event Radius Threshold Configured (300m)',
+                      for (final t in [
+                        if (widget.live != null) ...[
+                          'Your location is used once, to check you are at the event',
+                          'Stand outdoors for the best accuracy',
+                        ] else ...[
+                          'Hardware GPS Sensor Active',
+                          'Digital Compass & Gyroscope Calibrated',
+                        ],
+                        'Event Radius Threshold Configured (${_radius}m)',
                       ])
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 3),
@@ -835,6 +914,11 @@ class _GpsAttendanceState extends State<_GpsAttendance>
             ),
           ),
         ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: FormError(_error!),
+          ),
         AssignedModalFoot(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           background: Colors.white,
@@ -926,7 +1010,7 @@ class _GpsAttendanceState extends State<_GpsAttendance>
                   children: [
                     Text('Precision', style: _t(9.5, color: _slate)),
                     Text(
-                      '±2.1 m',
+                      widget.live == null ? '±2.1 m' : _accuracy,
                       style: _t(
                         12,
                         weight: FontWeight.w700,
@@ -998,7 +1082,11 @@ class _GpsAttendanceState extends State<_GpsAttendance>
                       AnimatedFractionallySizedBox(
                         duration: const Duration(milliseconds: 300),
                         widthFactor:
-                            math.max(15, (300 - _distance) / 300 * 100) / 100,
+                            math.max(
+                              15,
+                              (_radius - _distance) / _radius * 100,
+                            ) /
+                            100,
                         child: Container(
                           decoration: BoxDecoration(
                             gradient: const LinearGradient(
@@ -1012,7 +1100,7 @@ class _GpsAttendanceState extends State<_GpsAttendance>
                         right: 6,
                         top: -1,
                         child: Text(
-                          '300m Limit',
+                          '${_radius}m Limit',
                           style: _t(
                             7,
                             weight: FontWeight.w800,
@@ -1083,8 +1171,15 @@ class _GpsAttendanceState extends State<_GpsAttendance>
                   child: Row(
                     children: [
                       for (final (l, v, c) in [
-                        ('Satellites', '14 Locked', const Color(0xFFF8FAFC)),
-                        ('Allowed Radius', '300 m', const Color(0xFFF8FAFC)),
+                        if (widget.live == null)
+                          ('Satellites', '14 Locked', const Color(0xFFF8FAFC))
+                        else
+                          ('GPS Accuracy', _accuracy, const Color(0xFFF8FAFC)),
+                        (
+                          'Allowed Radius',
+                          '$_radius m',
+                          const Color(0xFFF8FAFC),
+                        ),
                         (
                           'Current Radius',
                           '$_distance m ${_phase >= 3 ? '(PASS)' : ''}',
@@ -1185,7 +1280,7 @@ class _GpsAttendanceState extends State<_GpsAttendance>
                 color: const Color.fromRGBO(254, 200, 2, 0.85),
               ),
             ),
-            Positioned(top: 20 + 4, child: label('300M PERIMETER')),
+            Positioned(top: 20 + 4, child: label('${_radius}M PERIMETER')),
             Container(
               width: 130,
               height: 130,
@@ -1313,7 +1408,7 @@ class _GpsAttendanceState extends State<_GpsAttendance>
                           boxShadow: [cssShadow(0, 2, 4, rgba(0, 0, 0, 0.3))],
                         ),
                         child: Text(
-                          'You · 72m',
+                          widget.live == null ? 'You · 72m' : 'You',
                           style: _t(
                             8,
                             weight: FontWeight.w800,
@@ -1447,12 +1542,19 @@ class _GpsAttendanceState extends State<_GpsAttendance>
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: item('Volunteer', 'Sanjai R (MT4507)')),
+                    Expanded(
+                      child: item(
+                        'Volunteer',
+                        widget.live == null
+                            ? 'Sanjai R (MT4507)'
+                            : '${MockData.I.student['name']} (${MockData.I.student['maatramId']})',
+                      ),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: item(
                         'Verified Distance',
-                        '72 meters (Within 300m)',
+                        '${widget.live == null ? 72 : _distance} meters (Within ${_radius}m)',
                         color: const Color(0xFF059669),
                       ),
                     ),
@@ -1463,10 +1565,22 @@ class _GpsAttendanceState extends State<_GpsAttendance>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: item('GPS Precision', 'High (±2.1m Accuracy)'),
+                      child: item(
+                        'GPS Precision',
+                        widget.live == null
+                            ? 'High (±2.1m Accuracy)'
+                            : _at == null
+                            ? 'Verified at check-in'
+                            : '$_accuracy accuracy',
+                      ),
                     ),
                     const SizedBox(width: 8),
-                    Expanded(child: item('Check-In Time', 'Today · 9:15 AM')),
+                    Expanded(
+                      child: item(
+                        'Check-In Time',
+                        widget.live == null ? 'Today · 9:15 AM' : _markedAt,
+                      ),
+                    ),
                   ],
                 ),
                 Container(
@@ -1490,7 +1604,9 @@ class _GpsAttendanceState extends State<_GpsAttendance>
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '3 Volunteering Contribution Hours Recorded in Roster',
+                          widget.live == null
+                              ? '3 Volunteering Contribution Hours Recorded in Roster'
+                              : 'Upload your proof next. Your hours are credited once it is approved.',
                           style: _t(
                             11,
                             weight: FontWeight.w700,

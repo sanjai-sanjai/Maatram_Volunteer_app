@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/assets.dart';
+import '../../core/backend/auth_store.dart';
 import '../../core/routing/nav.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
 import '../../shared/widgets/mq.dart';
+import '../account/account_ui.dart';
 import 'reg_widgets.dart';
 import '../../core/platform/local_media.dart';
 
@@ -22,16 +24,13 @@ class _RegisterBasicScreenState extends State<RegisterBasicScreen> {
   late final Map<String, TextEditingController> _c = {
     'name': TextEditingController(text: RegDraft.name ?? ''),
     'mobile': TextEditingController(text: RegDraft.mobile ?? ''),
-    'email': TextEditingController(
-      text: (RegDraft.email?.isNotEmpty ?? false)
-          ? RegDraft.email
-          : 'sanjairagunath7@gmail.com',
-    ),
-    'password': TextEditingController(text: '••••••••••••'),
+    'email': TextEditingController(text: RegDraft.email ?? ''),
+    'password': TextEditingController(),
     'confirm': TextEditingController(),
   };
   final Map<String, bool> _show = {'password': false, 'confirm': false};
   String? _photo = RegDraft.photoPath;
+  String? _error;
 
   @override
   void dispose() {
@@ -44,7 +43,16 @@ class _RegisterBasicScreenState extends State<RegisterBasicScreen> {
   Future<void> _pickPhoto() async {
     try {
       final f = await ImagePicker().pickImage(source: ImageSource.gallery);
-      if (f != null) setState(() => _photo = f.path);
+      if (f == null) return;
+      final file = UploadFile(f.name, await f.readAsBytes());
+      if (!mounted) return;
+      setState(() {
+        _error = file.problem;
+        if (_error == null) {
+          _photo = f.path;
+          RegDraft.photo = file;
+        }
+      });
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -55,16 +63,27 @@ class _RegisterBasicScreenState extends State<RegisterBasicScreen> {
   }
 
   void _submit() {
-    String pick(String k, String? draft, String fallback) {
-      final v = _c[k]!.text.trim();
-      if (v.isNotEmpty) return v;
-      if (draft != null && draft.isNotEmpty) return draft;
-      return fallback;
-    }
-
-    RegDraft.name = pick('name', RegDraft.name, 'Sanjai Ragunath');
-    RegDraft.mobile = pick('mobile', RegDraft.mobile, '9876543210');
-    RegDraft.email = pick('email', RegDraft.email, 'sanjairagunath7@gmail.com');
+    final name = _c['name']!.text.trim();
+    final mobile = _c['mobile']!.text.trim();
+    final email = _c['email']!.text.trim();
+    final password = _c['password']!.text;
+    final error = name.isEmpty
+        ? 'Enter your full name.'
+        : mobile.length != 10
+        ? 'Enter your 10-digit mobile number.'
+        : !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
+        ? 'Enter a valid email address.'
+        : password.length < 8
+        ? 'Your password needs at least 8 characters.'
+        : password != _c['confirm']!.text
+        ? 'The two passwords do not match.'
+        : null;
+    setState(() => _error = error);
+    if (error != null) return;
+    RegDraft.name = name;
+    RegDraft.mobile = mobile;
+    RegDraft.email = email;
+    RegDraft.password = password;
     RegDraft.photoPath = _photo;
     navTo(context, '/register/volunteer');
   }
@@ -323,7 +342,7 @@ class _RegisterBasicScreenState extends State<RegisterBasicScreen> {
               'password',
               'Create Password',
               'Lock',
-              'Create a strong password',
+              'At least 8 characters',
             ),
             _field(
               'confirm',
@@ -331,6 +350,7 @@ class _RegisterBasicScreenState extends State<RegisterBasicScreen> {
               'Lock',
               'Re-enter your password',
             ),
+            if (_error != null) FormError(_error!),
             const SizedBox(height: 18),
             PrimaryButton(label: 'Continue', onPressed: _submit),
           ],

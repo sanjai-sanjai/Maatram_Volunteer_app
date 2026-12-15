@@ -31,7 +31,29 @@ class AdminEventManagement extends StatelessWidget {
       case 'thank-note':
         return const AdminThankNote();
     }
-    int orDefault(int n, int d) => n == 0 ? d : n;
+    if (st.live && !st.deskLoaded) {
+      return Center(
+        child: st.deskError == null
+            ? const CircularProgressIndicator(color: adcYellow)
+            : Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      st.deskError!,
+                      textAlign: TextAlign.center,
+                      style: adcText(13, color: adcRed),
+                    ),
+                    const SizedBox(height: 12),
+                    AdcButton('Try again', onTap: st.loadDesk),
+                  ],
+                ),
+              ),
+      );
+    }
+    // The demo keeps its showcase numbers; real events show real zeros.
+    int orDefault(int n, int d) => n == 0 && !st.live ? d : n;
     final total = orDefault(st.attendanceList.length, 50);
     final marked = orDefault(
       st.attendanceList.where((a) => a['status'] == 'Marked').length,
@@ -232,7 +254,7 @@ class AdminEventManagement extends StatelessWidget {
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                'Live Event',
+                                st.live ? '${c['eventStatus']}' : 'Live Event',
                                 style: adcText(
                                   11,
                                   weight: FontWeight.w700,
@@ -322,7 +344,11 @@ class AdminEventManagement extends StatelessWidget {
                                       ),
                                       const SizedBox(width: 4),
                                       Text(
-                                        'Chennai, Tamil Nadu',
+                                        st.live
+                                            ? '${c['eventLocation']}'
+                                                  .split(',')
+                                                  .first
+                                            : 'Chennai, Tamil Nadu',
                                         style: adcText(
                                           11.5,
                                           weight: FontWeight.w500,
@@ -408,7 +434,7 @@ class AdminEventManagement extends StatelessWidget {
           'MessageSquare',
           'Feedback Review',
           'Read and respond to feedback',
-          '$feedback New',
+          st.live ? '$feedback Received' : '$feedback New',
         ),
         const SizedBox(height: 12),
         card(

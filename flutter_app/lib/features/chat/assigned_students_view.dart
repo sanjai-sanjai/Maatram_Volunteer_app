@@ -1,8 +1,15 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/backend/auth_store.dart' show accountError;
+import '../../core/backend/community_feed.dart' show readCaptured;
+import '../../core/backend/live.dart';
+import '../../core/data/mock_data.dart';
 import '../../core/data/candidate.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
+import '../account/account_ui.dart';
+import 'physical_verification_flow.dart' show VisitReport;
 import 'student_verification_detail.dart';
 
 /// Port of `assigned-students-view.tsx` (rendered inside the chat's Assigned tab).
@@ -12,10 +19,14 @@ import 'student_verification_detail.dart';
 class AssignedStudentsView extends StatefulWidget {
   const AssignedStudentsView({
     super.key,
+    this.eventId,
     this.initialStudentId,
     this.onScrollTop,
     this.onBottomBarChanged,
   });
+
+  /// Loads my assigned cases of this event; null shows the demo list.
+  final String? eventId;
 
   /// `?student=` deep link (id or application number).
   final String? initialStudentId;
@@ -43,7 +54,9 @@ TextStyle _t(
 ).copyWith(letterSpacing: ls, fontFamily: family);
 
 class _AssignedStudentsViewState extends State<AssignedStudentsView> {
-  final List<Candidate> _candidates = Candidate.initial();
+  List<Candidate> _candidates = const [];
+  bool _loading = false;
+  String? _error;
   String _filter = 'All';
   final _search = TextEditingController();
   String? _detailId;
@@ -53,6 +66,36 @@ class _AssignedStudentsViewState extends State<AssignedStudentsView> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    if (widget.eventId == null) {
+      _candidates = Candidate.initial();
+      _openLinked();
+    } else {
+      _load().then((_) {
+        if (mounted) setState(_openLinked);
+      });
+    }
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = _candidates.isEmpty;
+      _error = null;
+    });
+    try {
+      final rows = jsonList(
+        await Live.I.call('my_cases', {'event_id': widget.eventId}),
+      );
+      if (mounted) {
+        setState(() => _candidates = rows.map(Candidate.fromJson).toList());
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = accountError(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _openLinked() {
     final id = widget.initialStudentId;
     if (id != null) {
       for (final c in _candidates) {
@@ -94,15 +137,46 @@ class _AssignedStudentsViewState extends State<AssignedStudentsView> {
     _publishBar();
   }
 
-  void _updateStatus(String id, String status, String? notes) {
+  Future<void> _submitVisit(String id, VisitReport report) async {
+    if (widget.eventId != null) {
+      final photos = <String>[];
+      for (final (i, path) in report.photos.indexed) {
+        photos.add(
+          await Live.I.upload(
+            'proofs',
+            'visit_${i + 1}.${path.toLowerCase().endsWith('.png') ? 'png' : 'jpg'}',
+            await readCaptured(path),
+          ),
+        );
+      }
+      final voice = report.voicePath;
+      await Live.I.call('update_case', {
+        'case_id': id,
+        'status': 'Submitted',
+        'notes': report.remarks,
+        'report': {
+          ...report.details,
+          'photos': photos,
+          if (voice != null)
+            'voice': await Live.I.upload(
+              'verification',
+              kIsWeb ? 'visit.webm' : 'visit.m4a',
+              await readCaptured(voice),
+            ),
+        },
+      });
+    }
+    if (!mounted) return;
     setState(() {
       final i = _candidates.indexWhere((c) => c.id == id);
       if (i >= 0) {
         _candidates[i] = _candidates[i].copyWith(
-          status: status,
+          status: 'Submitted',
           verifiedAt: 'Today · Just now',
-          verifiedBy: 'Sanjai R (You)',
-          verifiedNotes: notes,
+          verifiedBy: widget.eventId == null
+              ? 'Sanjai R (You)'
+              : '${MockData.I.student['name']} (You)',
+          verifiedNotes: report.remarks,
         );
       }
     });
@@ -110,13 +184,30 @@ class _AssignedStudentsViewState extends State<AssignedStudentsView> {
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 120),
+        child: Center(child: CircularProgressIndicator(color: MqColors.gold)),
+      );
+    }
+    if (_error != null) {
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            FormError(_error!),
+            TextLink('Try again', onTap: _load),
+          ],
+        ),
+      );
+    }
     if (_detailId != null) {
       final c = _candidates.firstWhere((x) => x.id == _detailId);
       return StudentVerificationDetail(
         key: _detailKey,
         candidate: c,
         onBack: _closeDetail,
-        onUpdateStatus: _updateStatus,
+        onSubmitVisit: _submitVisit,
         onScrollTop: widget.onScrollTop,
       );
     }
@@ -162,7 +253,9 @@ class _AssignedStudentsViewState extends State<AssignedStudentsView> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Try searching with another name or clearing the filter.',
+                    _candidates.isEmpty
+                        ? 'No students are assigned to you yet.'
+                        : 'Try searching with another name or clearing the filter.',
                     textAlign: TextAlign.center,
                     style: _t(12.5, color: const Color(0xFF6B7280)),
                   ),

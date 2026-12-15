@@ -8,6 +8,7 @@ import '../../../core/state/admin_community_state.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/icons/lucide.dart';
 import 'adc_ui.dart';
+import 'admin_community_chat.dart' show meetingLinkProblem;
 import '../../../shared/widgets/motion.dart';
 
 /// Port of `AdminFloatingPlusModal.tsx` — FAB with four publishing forms.
@@ -60,6 +61,28 @@ class _AdminFloatingPlusState extends State<AdminFloatingPlus> {
       'recDesc':
           'Due to increased community turnout, we need additional hands to help manage distribution!',
     };
+    if (context.read<AdminCommunityState>().live) {
+      final times = '${c['eventTime']}'.split(' – ');
+      final date = '${c['eventDate']}';
+      init.addAll({
+        'attDate': date,
+        'attStart': times.first,
+        'attEnd': times.last,
+        'attInstr': 'Mark your attendance when you reach the event location.',
+        'proofDeadline': '$date, ${times.last}',
+        'proofDesc': 'Submit photos of your work, taken at the event location.',
+        'proofInstr': 'Make sure you and your activity are clearly visible.',
+        'meetDate': date,
+        'meetStart': '',
+        'meetEnd': '',
+        'recRole': '',
+        'recCount': '5',
+        'recSkills': 'Anyone can help',
+        'recDate': date,
+        'recDesc': '',
+      });
+    }
+    init['meetLink'] = '';
     for (final e in init.entries) {
       _c[e.key] = TextEditingController(text: e.value);
     }
@@ -134,9 +157,12 @@ class _AdminFloatingPlusState extends State<AdminFloatingPlus> {
     required String title,
     required String submit,
     required List<Widget> Function(StateSetter set) fields,
-    required VoidCallback onSubmit,
+    required Future<bool> Function() onSubmit,
   }) {
     final key = GlobalKey<FormState>();
+    final st = context.read<AdminCommunityState>();
+    var busy = false;
+    String? problem;
     return showAdcModal<void>(
       context,
       title: title,
@@ -148,6 +174,11 @@ class _AdminFloatingPlusState extends State<AdminFloatingPlus> {
             children: [
               ...fields(set),
               const SizedBox(height: 2),
+              if (problem != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(problem!, style: adcText(12.5, color: adcRed)),
+                ),
               Row(
                 children: [
                   Expanded(
@@ -164,10 +195,20 @@ class _AdminFloatingPlusState extends State<AdminFloatingPlus> {
                     child: AdcButton(
                       submit,
                       icon: 'Check',
-                      onTap: () {
-                        if (!key.currentState!.validate()) return;
-                        onSubmit();
-                        Navigator.of(ctx).pop();
+                      busy: busy,
+                      onTap: () async {
+                        if (busy || !key.currentState!.validate()) return;
+                        set(() {
+                          busy = true;
+                          problem = null;
+                        });
+                        final ok = await onSubmit();
+                        if (!ctx.mounted) return;
+                        if (ok) return Navigator.of(ctx).pop();
+                        set(() {
+                          busy = false;
+                          problem = st.toastMessage;
+                        });
                       },
                     ),
                   ),
@@ -246,38 +287,41 @@ class _AdminFloatingPlusState extends State<AdminFloatingPlus> {
                 child: _input('proofDeadline'),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: InkWell(
-                onTap: () => set(() => _geotag = !_geotag),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: Checkbox(
-                        value: _geotag,
-                        activeColor: adcYellow,
-                        checkColor: adcInk,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        onChanged: (v) => set(() => _geotag = v ?? false),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Enforce live GPS Geotag watermark on camera capture',
-                        style: adcText(
-                          12.5,
-                          weight: FontWeight.w700,
-                          color: adcGray7,
+            // Real proof photos always carry a GPS position.
+            if (!st.live)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: InkWell(
+                  onTap: () => set(() => _geotag = !_geotag),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: Checkbox(
+                          value: _geotag,
+                          activeColor: adcYellow,
+                          checkColor: adcInk,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          onChanged: (v) => set(() => _geotag = v ?? false),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Enforce live GPS Geotag watermark on camera capture',
+                          style: adcText(
+                            12.5,
+                            weight: FontWeight.w700,
+                            color: adcGray7,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
             AdcField(
               label: 'Photo Instructions for Scholars',
               child: _input('proofInstr', required: false, multiline: true),
@@ -310,8 +354,20 @@ class _AdminFloatingPlusState extends State<AdminFloatingPlus> {
               AdcField(label: 'Start Time', child: _input('meetStart')),
               AdcField(label: 'End Time', child: _input('meetEnd')),
             ),
+            if (st.live)
+              AdcField(
+                label: 'Meeting Link (Google Meet, Zoom…)',
+                child: TextFormField(
+                  controller: _t('meetLink'),
+                  keyboardType: TextInputType.url,
+                  style: adcText(13.5),
+                  decoration: adcInput(hint: 'https://'),
+                  validator: meetingLinkProblem,
+                ),
+              ),
           ],
           onSubmit: () => st.scheduleMeeting(
+            link: _t('meetLink').text.trim(),
             title: _t('meetTitle').text.trim(),
             description: _t('meetDesc').text.trim(),
             date: _t('meetDate').text.trim(),

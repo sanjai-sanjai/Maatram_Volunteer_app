@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 
+import '../backend/live.dart';
 import '../data/mock_data.dart';
 import '../../features/impact/impact_screen.dart' show formatEnIn;
 
@@ -38,13 +39,17 @@ class _Period {
     this.note,
     this.series,
     this.events,
-    this.funded,
-  );
+    this.funded, [
+    this.volunteers = 4500,
+  ]);
   final String title, sub, range, note;
   final List<(String, int)> series;
   final int events, funded;
-  final int volunteers = 4500;
+  final int volunteers;
 }
+
+/// Totals over the whole student list.
+Json get _counts => MockData.I.volunteers['volunteerCounts'] as Json;
 
 _Period _periodInfo(String p, Json a) {
   final months = jsonList(
@@ -58,6 +63,31 @@ _Period _periodInfo(String p, Json a) {
       .toList();
   int sum(Iterable<int> l) => l.fold(0, (x, y) => x + y);
   List<T> last<T>(List<T> l, int n) => l.sublist(l.length - n);
+  if (Live.on) {
+    // The lists hold the last 12 months, ending with this one.
+    final now = DateTime.now();
+    final n = switch (p) {
+      'This Month' => 1,
+      'Last 3 Months' => 3,
+      _ => now.month,
+    };
+    final from = DateTime(now.year, now.month - n + 1);
+    String short(int m) => _monthNames[m - 1].substring(0, 3);
+    final span = n == 1
+        ? '${_monthNames[now.month - 1]} ${now.year}'
+        : '${_monthNames[from.month - 1]}${from.year == now.year ? '' : ' ${from.year}'} – ${_monthNames[now.month - 1]} ${now.year}';
+    final series = last(months, math.max(n, n == 1 ? 5 : n));
+    return _Period(
+      p,
+      span,
+      '${short(from.month)} 1, ${from.year} – ${short(now.month)} ${now.day}, ${now.year}',
+      'Volunteer hours recorded in the app, ${series.first.$1} – ${series.last.$1}',
+      series,
+      sum(last(ev, n)),
+      sum(last(fu, n)),
+      (_counts['all'] as num).toInt(),
+    );
+  }
   return switch (p) {
     'This Month' => _Period(
       'This Month',
@@ -499,11 +529,24 @@ class ReportPdf {
         'Key volunteering numbers — ${p.title}, ${p.sub}',
         90,
       );
+      final stats = a['adminStats'] as Json;
       final cards = [
-        ('V', _fmt(p.volunteers), 'Total Volunteers', '+18%'),
-        ('E', _fmt(p.events), 'Events Completed', '+12%'),
-        ('C', '12', 'Current Events', '+3 this week'),
-        ('₹', _rupee(p.funded), 'Funded Amount', '+27%'),
+        (
+          'V',
+          _fmt(p.volunteers),
+          'Total Volunteers',
+          Live.on ? '${stats['newVolunteersWeek']} joined this week' : '+18%',
+        ),
+        ('E', _fmt(p.events), 'Events Completed', Live.on ? '' : '+12%'),
+        (
+          'C',
+          Live.on ? '${stats['activeEvents']}' : '12',
+          'Current Events',
+          Live.on
+              ? '${stats['newEventsWeek']} added this week'
+              : '+3 this week',
+        ),
+        ('₹', _rupee(p.funded), 'Funded Amount', Live.on ? '' : '+27%'),
       ];
       for (final (i, (glyph, value, label, delta)) in cards.indexed) {
         final x = 40.0 + (i % 2) * 262, yTop = 128.0 + (i ~/ 2) * 118;
@@ -520,12 +563,15 @@ class ReportPdf {
         );
         c.t(value, x + 62, yTop + 44, 20, b: true, color: _navy);
         c.t(label, x + 62, yTop + 62, 9.5, color: _muted);
-        c.t('▲ $delta', x + 62, yTop + 82, 9, b: true, color: _green);
+        if (delta.isNotEmpty) {
+          c.t('▲ $delta', x + 62, yTop + 82, 9, b: true, color: _green);
+        }
       }
       c.roundRect(40, 380, 515, 132, 16, fill: _cream, border: _creamBorder);
       c.t('${p.title}’s Insight', 60, 408, 12, b: true, color: _navy);
-      final insight =
-          'Volunteer participation increased by 18% compared to the previous period. A total of ${_fmt(p.events)} events were completed, engaging ${_fmt(p.volunteers)} volunteers across 10 partner colleges. ${_rupee(p.funded)} was funded to support volunteer contributions, and the top 30 volunteers together logged ${_fmt(top30Hours)} hours of community service.';
+      final insight = Live.on
+          ? '${_fmt(p.events)} events were completed and ${_rupee(p.funded)} was approved for volunteer expenses in this period. The student list has ${_fmt(p.volunteers)} people across ${_counts['colleges']} colleges, and ${_fmt(_counts['volunteered'] as num)} of them have recorded service. The top 30 students together have ${_fmt(top30Hours)} hours of community service.'
+          : 'Volunteer participation increased by 18% compared to the previous period. A total of ${_fmt(p.events)} events were completed, engaging ${_fmt(p.volunteers)} volunteers across 10 partner colleges. ${_rupee(p.funded)} was funded to support volunteer contributions, and the top 30 volunteers together logged ${_fmt(top30Hours)} hours of community service.';
       for (final (i, l) in c.wrap(insight, 9.5, 475).indexed) {
         c.t(l, 60, 430.0 + i * 14, 9.5);
       }
@@ -542,7 +588,8 @@ class ReportPdf {
       c.roundRect(cx, cy, cw, ch, 16, fill: _white, border: _border);
       const l = 56.0, r = cw - 20, tm = 44.0, bm = ch - 66;
       final maxV = p.series.map((s) => s.$2).reduce(math.max);
-      final top = (maxV / 250).ceil() * 250;
+      final unit = maxV > 500 ? 250 : (maxV > 50 ? 50 : 10);
+      final top = math.max(1, (maxV / unit).ceil()) * unit;
       final step = (r - l) / math.max(p.series.length - 1, 1);
       (double, double) pt(int i, num v) =>
           (l + i * step, tm + (bm - tm) * (1 - v / top));
@@ -618,10 +665,14 @@ class ReportPdf {
       final vals = p.series.map((s) => s.$2).toList();
       final first = vals.first, lastV = vals.last;
       final avg = (vals.fold<int>(0, (s, v) => s + v) / vals.length).round();
-      final growth = ((lastV - first) / first * 100).round();
+      final growth = first == 0
+          ? null
+          : ((lastV - first) / first * 100).round();
       final facts = [
         'Peak: ${p.series[vals.indexOf(maxV)].$1} — ${_fmt(maxV)} hrs',
-        'Growth: +$growth% since ${p.series.first.$1}',
+        growth == null
+            ? 'Growth: no hours in ${p.series.first.$1}'
+            : 'Growth: ${growth < 0 ? '' : '+'}$growth% since ${p.series.first.$1}',
         'Average: ${_fmt(avg)} hrs / month',
       ];
       c.roundRect(40, 534, 515, 56, 14, fill: _yellowSoft);
@@ -647,7 +698,7 @@ class ReportPdf {
       const pcx = 165.0, pcy = 256.0, pr = 96.0;
       var angle = 90.0;
       for (final cat in cats) {
-        final sweep = (cat['share'] as num) / totalShare * 360;
+        final sweep = (cat['share'] as num) / math.max(1, totalShare) * 360;
         c.g
           ..setFillColor(_hex(cat['color'] as String))
           ..moveTo(pcx, _ph - pcy);
@@ -669,9 +720,24 @@ class ReportPdf {
         c.t('${cat['share']}% of hours', 354, y + 14, 9, color: _muted);
       }
       for (final (i, (label, value)) in [
-        ('Avg hrs / volunteer', '7.8'),
-        ('Participation rate', '86%'),
-        ('Active volunteers', '3,870'),
+        (
+          'Avg hrs / volunteer',
+          Live.on
+              ? ((_counts['hours'] as num) /
+                        math.max(1, _counts['volunteered'] as num))
+                    .toStringAsFixed(1)
+              : '7.8',
+        ),
+        (
+          'Participation rate',
+          Live.on
+              ? '${((_counts['volunteered'] as num) / math.max(1, _counts['all'] as num) * 100).round()}%'
+              : '86%',
+        ),
+        (
+          Live.on ? 'Have volunteered' : 'Active volunteers',
+          Live.on ? _fmt(_counts['volunteered'] as num) : '3,870',
+        ),
       ].indexed) {
         final x = 40.0 + i * 178;
         c.roundRect(x, 428, 160, 78, 14, fill: _white, border: _border);
@@ -684,7 +750,11 @@ class ReportPdf {
       for (final (i, l)
           in c
               .wrap(
-                'Environment and Education activities drive nearly two-thirds of all volunteer hours, showing a strong service orientation among student volunteers.',
+                Live.on
+                    ? (cats.first['share'] == 100 && cats.length == 1
+                          ? 'All hours recorded in the app so far fall under: ${cats.first['name']}. The split becomes clearer as more events finish.'
+                          : '${cats.first['name']} leads with ${cats.first['share']}% of the volunteer hours recorded in the app.')
+                    : 'Environment and Education activities drive nearly two-thirds of all volunteer hours, showing a strong service orientation among student volunteers.',
                 9,
                 470,
               )
@@ -797,7 +867,7 @@ class ReportPdf {
       for (final (i, l)
           in c
               .wrap(
-                'Alumni mentors led $events events and contributed ${_fmt(hours)} hours — recognitions highlight the strongest mentors for the period.',
+                'Alumni ${Live.on ? 'joined' : 'mentors led'} $events events and contributed ${_fmt(hours)} hours — recognitions highlight the strongest mentors for the period.',
                 9,
                 470,
               )
@@ -814,7 +884,9 @@ class ReportPdf {
       sectionTitle(
         c,
         'Students Not Contributed Yet',
-        'Registered volunteers with no hours logged in ${p.sub}',
+        Live.on
+            ? 'Some of the ${_fmt(_counts['nonVolunteered'] as num)} students with no service hours yet'
+            : 'Registered volunteers with no hours logged in ${p.sub}',
         90,
       );
       table(
@@ -873,12 +945,12 @@ class ReportPdf {
               x['college'] as String,
               '${x['volunteers']}',
               '${_fmt(x['hours'] as num)} hrs',
-              '${((x['hours'] as num) / totalAll * 100).round()}%',
+              '${((x['hours'] as num) / math.max(1, totalAll) * 100).round()}%',
             ],
         ],
         rowH: 24,
         totalRow: [
-          'All colleges',
+          Live.on ? 'These ${colleges.length} colleges' : 'All colleges',
           '${colleges.fold<int>(0, (s, x) => s + (x['volunteers'] as num).toInt())}',
           '${_fmt(totalAll)} hrs',
           '100%',
@@ -889,7 +961,11 @@ class ReportPdf {
       for (final (i, l)
           in c
               .wrap(
-                'TCE Madurai, CIT Coimbatore and SSN Chennai contribute the fewest volunteer hours. Pairing each with a top-performing college such as SKCET for joint events, and announcing campus-specific opportunities through Pulse, should lift participation.',
+                Live.on
+                    ? (colleges.isEmpty
+                          ? 'No college has recorded hours yet.'
+                          : '${colleges.take(3).map((x) => x['college']).join(', ')} contribute the fewest volunteer hours. Joint events with stronger colleges and announcements through Pulse should lift participation.')
+                    : 'TCE Madurai, CIT Coimbatore and SSN Chennai contribute the fewest volunteer hours. Pairing each with a top-performing college such as SKCET for joint events, and announcing campus-specific opportunities through Pulse, should lift participation.',
                 9,
                 480,
               )

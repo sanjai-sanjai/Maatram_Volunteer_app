@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/data/mock_data.dart';
 import '../../../core/state/admin_community_state.dart';
 import '../../../shared/icons/lucide.dart';
+import '../../chat/live_chat.dart' show openPrivateFile;
 import '../admin_ui.dart';
 import 'adc_ui.dart';
 
@@ -111,6 +112,47 @@ class AdminRequestedFunds extends StatefulWidget {
 class _AdminRequestedFundsState extends State<AdminRequestedFunds> {
   String _filter = 'all';
 
+  /// Real claims can have several bills, as photos or documents.
+  void _receipts(Json item) => showAdcModal<void>(
+    context,
+    title: 'Bills / Receipts',
+    maxWidth: 420,
+    builder: (ctx) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, path)
+            in (item['receipts'] as List).cast<String>().indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child:
+                RegExp(
+                  r'\.(png|jpe?g|webp|gif)$',
+                  caseSensitive: false,
+                ).hasMatch(path)
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: adImage(
+                      'private:receipts/$path',
+                      fit: BoxFit.contain,
+                      semanticLabel: 'Receipt ${i + 1}',
+                    ),
+                  )
+                : AdcButton(
+                    'Open document ${i + 1}',
+                    icon: 'FileText',
+                    kind: AdcBtnKind.ghost,
+                    onTap: () => openPrivateFile(ctx, 'receipts', path),
+                  ),
+          ),
+        Text(
+          'Uploaded by ${item['studentName']} for ₹${item['amount']}',
+          textAlign: TextAlign.center,
+          style: adcText(12, color: adcGray),
+        ),
+      ],
+    ),
+  );
+
   void _receipt(Json item) => showAdcModal<void>(
     context,
     title: 'Expense Receipt',
@@ -210,7 +252,9 @@ class _AdminRequestedFundsState extends State<AdminRequestedFunds> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '✓ Once approved, this request is immediately transmitted to the Maatram Accounts Desk.',
+                  st.live
+                      ? 'The volunteer is told straight away. Please make the payment itself outside the app.'
+                      : '✓ Once approved, this request is immediately transmitted to the Maatram Accounts Desk.',
                   style: adcText(
                     12,
                     weight: FontWeight.w600,
@@ -490,7 +534,9 @@ class _AdminRequestedFundsState extends State<AdminRequestedFunds> {
                   ),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(10),
-                    onTap: () => _receipt(item),
+                    onTap: () => item['receipts'] != null
+                        ? _receipts(item)
+                        : _receipt(item),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -582,7 +628,9 @@ class _AdminRequestedFundsState extends State<AdminRequestedFunds> {
                   const SizedBox(width: 6),
                   Text(
                     status == 'approved'
-                        ? 'Approved & Disbursed (₹${item['amount']})'
+                        ? (st.live
+                              ? 'Approved (₹${item['amount']})'
+                              : 'Approved & Disbursed (₹${item['amount']})')
                         : 'Claim Rejected',
                     style: adcText(
                       12,

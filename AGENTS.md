@@ -1,6 +1,12 @@
-- The app is Flutter only and lives in flutter_app/ (Android, iOS, web) — why: the original React app was fully ported and removed on 2026-12-13.
+- The app is Flutter only and lives in flutter_app/ (Android, iOS, web) — why: the original React app was fully ported and removed on 2026-12-13. The one approved exception is the 3D game module in flutter_app/game_engine (Babylon.js + Havok + TypeScript) — why: the owner asked for that stack for Volunteer Adventures.
+- assets/game is built, never edited by hand: change game_engine, then `npm run build` there; after changing a pack file run `node tools/manifest.mjs` — why: the game rejects files that don't match the manifest.
+- The game gets only a display name, a device key, the saved game and the pass status through core/platform/game_channel.dart; saving and Priority Pass go through core/backend/adventure_store.dart — why: no keys, contact details or sessions may reach the WebView, and finishing a game must never count as volunteering hours.
 - Import package:material_ui/material_ui.dart, not flutter/material.dart — why: the latter is deprecated in Flutter 3.50.
-- All app data is mock data in flutter_app/assets/data/*.json loaded by MockData; no backend, state is session-only — why: the brief is frontend-only.
+- Signed in = real Supabase data (core/backend/live.dart, auth_store.dart, community_feed.dart); signed out = demo on assets/data/*.json. Branch with Live.on, and never show demo values to a signed-in user — why: both share the same screens and JSON shapes.
+- All writes go through the SECURITY DEFINER functions in supabase/migrations (Live.I.call / change), never direct table writes — why: the rules (seats, location, reviews, admin rights) are enforced there.
+- Before sign-in the app may only see a masked email; login codes are sent and checked by the database (student_login_send / student_login_finish in 0004_login_code.sql) — why: anyone can guess an ID and must not learn the email.
+- test/fixtures/live.json is recorded output of those SQL functions; when a function's result changes, update it — why: live_test.dart renders every screen from it.
+- Database changes go in a new numbered file in supabase/migrations with row level security; the owner runs them in the SQL Editor. Never put a secret/service_role key in the app — why: anyone can read keys shipped in an app.
 - Reuse the design tokens and shared widgets (core/theme/tokens.dart, shared/widgets/, features/admin/admin_ui.dart, volunteers_ui.dart, community/adc_ui.dart) instead of ad hoc styles — why: the brief requires fidelity to the supplied design system.
 - Never import dart:io in app code; use core/platform/local_media.dart for captured files — why: dart:io breaks the web build.
 - Use shared/widgets/motion.dart for entrance and press animations, and FloatingPanel for dropdowns — why: they reproduce the original motion and must not push page content.

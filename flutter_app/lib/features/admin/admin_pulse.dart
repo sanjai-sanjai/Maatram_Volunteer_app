@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/backend/auth_store.dart' show accountError;
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/state/admin_state.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
 import '../impact/impact_screen.dart' show formatEnIn;
+import '../account/account_ui.dart';
 import 'admin_ui.dart';
 import '../../shared/widgets/floating_panel.dart';
 
@@ -116,12 +119,18 @@ class _PulseScreenState extends State<PulseScreen> {
   Widget build(BuildContext context) {
     final events = context.watch<AdminState>().events;
     final live = events.where((e) => e.status == 'Live').length;
-    final counts = {
-      'All Events': 12 + live,
-      'Ongoing': 5 + live,
-      'Upcoming': 4,
-      'Completed': 3,
-    };
+    int withStatus(String s) => events.where((e) => e.status == s).length;
+    final counts = Live.on
+        ? {
+            'All Events': events.length,
+            for (final t in _tabs.skip(1)) t: withStatus(t),
+          }
+        : {
+            'All Events': 12 + live,
+            'Ongoing': 5 + live,
+            'Upcoming': 4,
+            'Completed': 3,
+          };
     final s = _q.trim().toLowerCase();
     final list = events.where((e) {
       final st = e.status == 'Live' ? 'Ongoing' : e.status;
@@ -563,16 +572,84 @@ class PulseTargetingScreen extends StatefulWidget {
 
 class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
   int _tier = 1;
+  bool _sending = false;
+  String _error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    if (_error.isNotEmpty) setState(() => _error = '');
+    try {
+      await context.read<AdminState>().loadAudience(widget.eventId);
+    } catch (e) {
+      if (mounted) setState(() => _error = accountError(e));
+    }
+  }
+
+  Future<void> _send(AdminEvent ev) async {
+    if (Live.on) {
+      if (_sending) return;
+      setState(() => _sending = true);
+      final ok = await attempt(
+        context,
+        () => context.read<AdminState>().broadcast(ev.id, _tier),
+      );
+      if (!mounted) return;
+      setState(() => _sending = false);
+      if (!ok) return;
+    }
+    navReplace(
+      context,
+      '/admin/pulse/success?event=${Uri.encodeQueryComponent(ev.id)}&tier=$_tier',
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final ev = context.watch<AdminState>().eventById(widget.eventId);
-    final count = recipientsFor(_tier);
-    final m = MockData.I.admin['matchingInsights'] as Json;
+    final admin = context.watch<AdminState>();
+    final ev = admin.eventById(widget.eventId);
+    final audience = admin.audienceOf(ev.id);
+    if (audience == null) {
+      return AdminFrame(
+        children: [
+          const PageHeader(
+            back: '/admin/pulse',
+            icon: Lucide('Megaphone', size: 26, color: Ad.ink),
+            title: 'Smart Volunteering Announcement',
+            sub: 'Reach the right volunteers, faster and smarter.',
+          ),
+          if (_error.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(40),
+              child: Center(
+                child: CircularProgressIndicator(color: Ad.yellowDeep),
+              ),
+            )
+          else ...[
+            Text(
+              _error,
+              textAlign: TextAlign.center,
+              style: adText(14, color: Ad.danger),
+            ),
+            AdButton(label: 'Try again', onTap: _load),
+          ],
+        ],
+      );
+    }
+    final count = recipientsFor(audience, _tier);
+    final m = audience['matchingInsights'] as Json;
+    final reachable = [
+      for (final t in jsonList(audience['audienceTiers']))
+        if (t['tier'] == _tier) t['reachable'],
+    ].first;
     final insights = [
       (
         'Location Match',
-        'Volunteers in or near Chennai',
+        'Volunteers in or near ${Live.on ? ev.location : 'Chennai'}',
         m['location'],
         'MapPin',
         false,
@@ -586,14 +663,16 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
       ),
       (
         'Availability Match',
-        'Available on Nov 02, 2026',
+        'Available on ${Live.on ? ev.date : 'Nov 02, 2026'}',
         m['availability'],
         'CalendarCheck',
         false,
       ),
       (
         'Overall Relevance',
-        'High chance of interest',
+        (m['relevance'] as num) >= 70
+            ? 'High chance of interest'
+            : 'Share of people in Tier 1 or 2',
         m['relevance'],
         'Target',
         true,
@@ -774,7 +853,9 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
                       ),
                     ],
                   ),
-                  AdChip('Total Matches: ${formatEnIn(totalMatches())}'),
+                  AdChip(
+                    'Total Matches: ${formatEnIn(totalMatches(audience))}',
+                  ),
                 ],
               ),
               const SizedBox(height: 14),
@@ -783,9 +864,7 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
                 container: true,
                 child: Column(
                   children: [
-                    for (final t in jsonList(
-                      MockData.I.admin['audienceTiers'],
-                    )) ...[
+                    for (final t in jsonList(audience['audienceTiers'])) ...[
                       if (t['tier'] != 1) const SizedBox(height: 10),
                       _tierTile(
                         (t['tier'] as num).toInt(),
@@ -845,6 +924,11 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
                           ),
                         ),
                         const TextSpan(text: '.'),
+                        if (reachable != null)
+                          TextSpan(
+                            text:
+                                ' $reachable of them have signed in to the app and will receive it.',
+                          ),
                       ],
                     ),
                     style: adText(14, color: Ad.navy),
@@ -855,14 +939,11 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
           ),
         ),
         AdButton(
-          label: 'Send Announcement',
+          label: _sending ? 'Sending…' : 'Send Announcement',
           icon: 'Send',
           minHeight: 54,
           fontSize: 15,
-          onTap: () => navReplace(
-            context,
-            '/admin/pulse/success?event=${Uri.encodeQueryComponent(ev.id)}&tier=$_tier',
-          ),
+          onTap: _sending ? null : () => _send(ev),
         ),
       ],
     );
@@ -976,11 +1057,11 @@ class _PulseSuccessScreenState extends State<PulseSuccessScreen>
         _fly.stop();
         if (!_recorded) {
           _recorded = true;
-          final admin = context.read<AdminState>();
-          final ev = admin.eventById(widget.eventId);
-          admin.recordSent(
-            SentBroadcast(ev.id, widget.tier, recipientsFor(widget.tier)),
-          );
+          // A real announcement was already sent before this screen opened.
+          if (!Live.on) {
+            final admin = context.read<AdminState>();
+            admin.broadcast(admin.eventById(widget.eventId).id, widget.tier);
+          }
         }
       }
     });
@@ -995,8 +1076,16 @@ class _PulseSuccessScreenState extends State<PulseSuccessScreen>
 
   @override
   Widget build(BuildContext context) {
-    final ev = context.watch<AdminState>().eventById(widget.eventId);
-    final count = recipientsFor(widget.tier);
+    final admin = context.watch<AdminState>();
+    final ev = admin.eventById(widget.eventId);
+    final sent = Live.on
+        ? admin.sent
+              .where((s) => s.eventId == ev.id && s.tier == widget.tier)
+              .firstOrNull
+        : null;
+    final count = Live.on
+        ? (sent?.delivered ?? 0)
+        : recipientsFor(admin.audienceOf(ev.id), widget.tier);
     final done = _pct >= 100;
     Widget portrait(int i) => Stack(
       clipBehavior: Clip.none,
@@ -1195,7 +1284,11 @@ class _PulseSuccessScreenState extends State<PulseSuccessScreen>
                       color: Ad.ink,
                     ),
                   ),
-                  TextSpan(text: ' selected volunteers (Tier ${widget.tier}).'),
+                  TextSpan(
+                    text: sent == null
+                        ? ' selected volunteers (Tier ${widget.tier}).'
+                        : ' of ${formatEnIn(sent.count)} Tier ${widget.tier} volunteers. The others have not signed in to the app yet.',
+                  ),
                 ],
               ),
               textAlign: TextAlign.center,

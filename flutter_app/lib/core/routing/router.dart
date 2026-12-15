@@ -1,8 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/account/account_screen.dart';
+import '../../features/account/admin_signups_screen.dart';
+import '../../features/account/sign_in_screen.dart';
 import '../../features/dashboard/dashboard_screen.dart';
 import '../../features/onboarding/login_screen.dart';
+import '../../features/onboarding/otp_screen.dart';
 import '../../features/onboarding/splash_screen.dart';
 import '../../features/onboarding/verification_screen.dart';
 import '../../features/onboarding/verified_screen.dart';
@@ -10,22 +14,66 @@ import '../../features/onboarding/welcome_screen.dart';
 import '../../features/registration/register_basic_screen.dart';
 import '../../features/registration/register_submitted_screen.dart';
 import '../../features/registration/register_volunteer_screen.dart';
+import '../backend/auth_store.dart';
+import '../utils/maatram_id.dart';
 import 'route_table.dart';
 
 /// Same URL paths as the TanStack file routes.
 /// The live router, used by [AppErrorView] (which renders outside any route).
 GoRouter? activeRouter;
 
+/// Signed-in accounts skip the sign-in pages, and only admins open /admin.
+/// Signed-out visitors still see the sample-data demo. This only decides which
+/// page to show; real data is protected by the database rules.
+String? accountRedirect(String path) {
+  final auth = AuthStore.I;
+  if (!auth.signedIn) {
+    return path == '/account' || path == '/admin/signups' ? '/sign-in' : null;
+  }
+  const entry = {'/welcome', '/login', '/sign-in', '/verification', '/otp'};
+  if (entry.contains(path) || path.startsWith('/register/basic')) {
+    return auth.home;
+  }
+  if (path.startsWith('/admin') && !auth.isAdmin) return '/account';
+  return null;
+}
+
+/// The login steps only make sense for a scanned ID.
+String? _needsId(BuildContext c, GoRouterState s) =>
+    _id(s) == null ? '/login' : null;
+
+String? _id(GoRouterState s) => asMaatramId(s.uri.queryParameters['id']);
+
 GoRouter buildRouter({String initialLocation = '/'}) {
   return activeRouter = GoRouter(
     initialLocation: initialLocation,
+    redirect: (c, s) => accountRedirect(s.uri.path),
     routes: [
+      GoRoute(
+        path: '/sign-in',
+        builder: (c, s) =>
+            SignInScreen(admin: s.uri.queryParameters['as'] == 'admin'),
+      ),
+      GoRoute(path: '/account', builder: (c, s) => const AccountScreen()),
+      GoRoute(
+        path: '/admin/signups',
+        builder: (c, s) => const AdminSignupsScreen(),
+      ),
       GoRoute(path: '/', builder: (c, s) => const SplashScreen()),
       GoRoute(path: '/welcome', builder: (c, s) => const WelcomeScreen()),
       GoRoute(path: '/login', builder: (c, s) => const LoginScreen()),
       GoRoute(
         path: '/verification',
-        builder: (c, s) => const VerificationScreen(),
+        redirect: _needsId,
+        builder: (c, s) => VerificationScreen(maatramId: _id(s)!),
+      ),
+      GoRoute(
+        path: '/otp',
+        redirect: _needsId,
+        builder: (c, s) => OtpScreen(
+          maatramId: _id(s)!,
+          sent: s.uri.queryParameters['sent'] == '1',
+        ),
       ),
       GoRoute(path: '/verified', builder: (c, s) => const VerifiedScreen()),
       GoRoute(

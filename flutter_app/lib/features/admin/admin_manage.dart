@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/state/admin_state.dart';
 import '../../shared/icons/lucide.dart';
+import '../account/account_ui.dart';
 import 'admin_ui.dart';
 
 /// Port of `src/routes/admin.manage.$section.tsx`.
@@ -62,6 +64,14 @@ class _AdminManageScreenState extends State<AdminManageScreen> {
         PageHeader(back: '/admin', title: s.$1, sub: s.$2),
         if (widget.section == 'events')
           for (final e in events) _eventRow(e),
+        if (widget.section == 'events' && events.isEmpty)
+          AdCard(
+            padding: const EdgeInsets.all(18),
+            child: Text(
+              'No events yet. Create an opportunity to get started.',
+              style: adText(14, color: Ad.navy),
+            ),
+          ),
         if (widget.section == 'pending')
           AdCard(
             padding: const EdgeInsets.all(18),
@@ -120,12 +130,13 @@ class _AdminManageScreenState extends State<AdminManageScreen> {
                           ),
                           const SizedBox(width: 12),
                           AdButton(
-                            label: 'Mark reviewed',
+                            label: Live.on ? 'Review' : 'Mark reviewed',
                             minHeight: 40,
                             fontSize: 13,
                             expand: false,
-                            onTap: () =>
-                                setState(() => _done.add(p['id'] as String)),
+                            onTap: () => Live.on
+                                ? _review(p['id'] as String)
+                                : setState(() => _done.add(p['id'] as String)),
                           ),
                         ],
                       ],
@@ -136,6 +147,54 @@ class _AdminManageScreenState extends State<AdminManageScreen> {
           ),
       ],
     );
+  }
+
+  /// Opens the community with the most items of this kind waiting.
+  void _review(String kind) {
+    if (kind == 'profiles') return navTo(context, '/admin/signups');
+    int waiting(Json c) => switch (kind) {
+      'proofs' => (c['pendingProofs'] as num).toInt(),
+      'funds' => (c['pendingFunds'] as num).toInt(),
+      _ => c['eventStatus'] == 'Live' ? 1 : 0,
+    };
+    final all = [...jsonList(MockData.I.community['mockAdminCommunities'])]
+      ..sort((a, b) => waiting(b).compareTo(waiting(a)));
+    if (all.isEmpty || waiting(all.first) == 0) {
+      showMessage(context, 'Nothing is waiting here right now.');
+      return;
+    }
+    navTo(context, '/admin/community/${all.first['id']}?view=$kind');
+  }
+
+  Future<void> _cancel(AdminEvent e) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cancel this event?'),
+        content: Text(
+          '${e.name} will be removed and everyone registered or waiting will be told.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Keep event'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text(
+              'Cancel event',
+              style: TextStyle(color: Ad.danger),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    final ok = await attempt(
+      context,
+      () => Live.I.change('admin_cancel_event', {'event_id': e.id}),
+    );
+    if (ok && mounted) showMessage(context, '${e.name} was cancelled.');
   }
 
   Widget _eventRow(AdminEvent e) {
@@ -191,6 +250,21 @@ class _AdminManageScreenState extends State<AdminManageScreen> {
                 ),
                 if (e.status != 'Completed') ...[
                   const SizedBox(height: 4),
+                  if (Live.on && e.status == 'Upcoming')
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: InkWell(
+                        onTap: () => _cancel(e),
+                        child: Text(
+                          'Cancel event',
+                          style: adText(
+                            14,
+                            weight: FontWeight.w600,
+                            color: Ad.danger,
+                          ),
+                        ),
+                      ),
+                    ),
                   InkWell(
                     onTap: () => navTo(
                       context,

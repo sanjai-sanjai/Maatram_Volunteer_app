@@ -10,6 +10,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/backend/live.dart';
 import '../../core/assets.dart';
 import '../../core/data/candidate.dart';
 import '../../core/theme/tokens.dart';
@@ -432,13 +433,15 @@ class StudentVerificationDetail extends StatefulWidget {
     super.key,
     required this.candidate,
     required this.onBack,
-    this.onUpdateStatus,
+    this.onSubmitVisit,
     this.onScrollTop,
   });
   final Candidate candidate;
   final VoidCallback onBack;
-  final void Function(String candidateId, String newStatus, String? notes)?
-  onUpdateStatus;
+
+  /// Stores the visit and updates the list. Throws if it could not be saved.
+  final Future<void> Function(String candidateId, VisitReport report)?
+  onSubmitVisit;
 
   /// Mirrors the React effect that scrolls `.ma-chat-scrollable-content` to the top.
   final VoidCallback? onScrollTop;
@@ -456,7 +459,9 @@ class StudentVerificationDetailState extends State<StudentVerificationDetail> {
   late final TextEditingController notes = TextEditingController(
     text:
         widget.candidate.verifiedNotes ??
-        'Conducted physical verification for ${widget.candidate.name} in ${widget.candidate.location}. Verified original marksheets, authenticated family income, and documented house condition. Highly deserving scholar.',
+        (Live.on
+            ? ''
+            : 'Conducted physical verification for ${widget.candidate.name} in ${widget.candidate.location}. Verified original marksheets, authenticated family income, and documented house condition. Highly deserving scholar.'),
   );
 
   Candidate get c => widget.candidate;
@@ -502,9 +507,9 @@ class StudentVerificationDetailState extends State<StudentVerificationDetail> {
         builder: (_) => PhysicalVerificationFlowScreen(
           candidate: c,
           initialNotes: notes.text,
-          onSubmitted: (summaryNotes) {
-            notes.text = summaryNotes;
-            widget.onUpdateStatus?.call(c.id, 'Submitted', summaryNotes);
+          onSubmitted: (report) async {
+            await widget.onSubmitVisit?.call(c.id, report);
+            notes.text = report.remarks;
           },
         ),
       ),

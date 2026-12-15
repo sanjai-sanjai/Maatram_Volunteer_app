@@ -3,11 +3,13 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/state/maatram_state.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
 import '../../shared/widgets/additional_shared.dart';
+import '../account/account_ui.dart';
 
 /// Port of `fair-turn.tsx` — RESERVE waitlist with Fair Turn credits.
 class FairTurnPanel extends StatelessWidget {
@@ -22,10 +24,11 @@ class FairTurnPanel extends StatelessWidget {
     final waiting = s.waitlisted.contains(id);
     final promoted = s.promoted.contains(id);
     final queue = jsonList((ft['waitlists'] as Json)[id]);
-    final ahead = math.max(
-      0,
-      queueAhead(id, s.credits) - (s.freedSlots[id] ?? 0),
-    );
+    // The server sends the real queue in order, with me in it.
+    final mine = queue.indexWhere((q) => q['me'] == true);
+    final ahead = Live.on
+        ? (mine < 0 ? queue.length : mine)
+        : math.max(0, queueAhead(id, s.credits) - (s.freedSlots[id] ?? 0));
 
     BoxDecoration box({bool won = false}) => BoxDecoration(
       color: won ? MqColors.successSoft : MqColors.surfaceWarm,
@@ -230,13 +233,18 @@ class FairTurnPanel extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              MaPrimary(
-                onTap: () => context.read<MaatramState>().freeSlot(id),
-                child: const Text('Simulate a cancellation'),
-              ),
-              const SizedBox(height: 6),
+              if (!Live.on) ...[
+                MaPrimary(
+                  onTap: () => context.read<MaatramState>().freeSlot(id),
+                  child: const Text('Simulate a cancellation'),
+                ),
+                const SizedBox(height: 6),
+              ],
               MaAction(
-                onTap: () => context.read<MaatramState>().leaveWaitlist(id),
+                onTap: () => attempt(
+                  context,
+                  () => context.read<MaatramState>().cancel(id),
+                ),
                 width: double.infinity,
                 minHeight: 28,
                 border: Border.all(color: MqColors.border),
@@ -247,7 +255,10 @@ class FairTurnPanel extends StatelessWidget {
               ),
             ] else
               MaPrimary(
-                onTap: () => context.read<MaatramState>().joinWaitlist(id),
+                onTap: () => attempt(
+                  context,
+                  () => context.read<MaatramState>().joinWaitlist(id),
+                ),
                 child: const Gap([
                   Lucide('Hourglass', size: 16, color: MqColors.ink),
                   Text('Join RESERVE Waitlist'),

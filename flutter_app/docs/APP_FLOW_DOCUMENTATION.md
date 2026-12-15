@@ -4,7 +4,7 @@
 / (splash video, tap or end or 10.5 s)
 └─ /welcome
    ├─ ☰ shortcut ──────────────────────────────► /dashboard (entrance and blast suppressed)
-   ├─ Maatram Student / Alumni ─► /login (QR) ─► /verification (4 steps, 1.3 s each) ─► /verified ─► /dashboard
+   ├─ Maatram Student / Alumni ─► /login (QR) ─► /verification (finds the student, emails the code) ─► /otp ─► /verified ─► /dashboard
    │                               └─ ☰ shortcut ► /dashboard
    ├─ Admin ─► /admin
    └─ Other Volunteer ─► /register/basic ─► /register/volunteer ─► /register/submitted ─► /welcome

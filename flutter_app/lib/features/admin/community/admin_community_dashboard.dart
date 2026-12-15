@@ -7,6 +7,7 @@ import '../../../core/routing/nav.dart';
 import '../../../core/state/admin_community_state.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/icons/lucide.dart';
+import '../../../shared/media/chat_media_capture.dart' show VoiceRecorder;
 import '../admin_ui.dart';
 import 'adc_ui.dart';
 import 'admin_community_chat.dart';
@@ -458,7 +459,7 @@ class _AdminCommunityDashboardState extends State<AdminCommunityDashboard> {
               ],
             ),
           ),
-          if (chats)
+          if (chats && (!st.live || c['attendanceOpen'] == true))
             Semantics(
               button: true,
               child: GestureDetector(
@@ -611,14 +612,15 @@ class _AdminCommunityDashboardState extends State<AdminCommunityDashboard> {
                             st.setActiveTab('event-mgmt');
                             st.setActiveMgmtView('funds');
                           }),
-                          menuItem(
-                            _muted ? 'VolumeX' : 'Volume2',
-                            _muted ? const Color(0xFFDC2626) : adcGray,
-                            _muted
-                                ? 'Unmute Notifications'
-                                : 'Mute Notifications',
-                            () => setState(() => _muted = !_muted),
-                          ),
+                          if (!st.live)
+                            menuItem(
+                              _muted ? 'VolumeX' : 'Volume2',
+                              _muted ? const Color(0xFFDC2626) : adcGray,
+                              _muted
+                                  ? 'Unmute Notifications'
+                                  : 'Mute Notifications',
+                              () => setState(() => _muted = !_muted),
+                            ),
                           Container(
                             height: 1,
                             color: adcLine,
@@ -657,6 +659,8 @@ class _WalkieBody extends StatefulWidget {
 class _WalkieBodyState extends State<_WalkieBody>
     with SingleTickerProviderStateMixin {
   bool _talking = false;
+  final _recorder = VoiceRecorder();
+  Future<void>? _starting;
   final _dispatch = TextEditingController();
   late final AnimationController _bars = AnimationController(
     vsync: this,
@@ -665,6 +669,7 @@ class _WalkieBodyState extends State<_WalkieBody>
 
   @override
   void dispose() {
+    _recorder.dispose();
     _dispatch.dispose();
     _bars.dispose();
     super.dispose();
@@ -673,23 +678,39 @@ class _WalkieBodyState extends State<_WalkieBody>
   void _start() {
     WalkieSquelch.play(true);
     setState(() => _talking = true);
+    if (widget.st.live) _starting = _recorder.startRecording();
   }
 
-  void _stop() {
+  /// For real accounts the recording is posted to the chat on release.
+  Future<void> _stop() async {
     if (!_talking) return;
     WalkieSquelch.play(false);
     setState(() => _talking = false);
+    if (!widget.st.live) return;
+    await _starting; // the microphone may still be opening
+    final r = await _recorder.stopRecording();
+    final ok = await widget.st.sendVoiceMessage(
+      audioPath: r.audioPath,
+      duration: r.durationStr,
+    );
+    if (!mounted) return;
+    if (ok) return Navigator.of(context).pop();
+    setState(() => _problem = widget.st.toastMessage);
   }
 
-  void _send() {
+  String? _problem;
+
+  Future<void> _send() async {
     final c = widget.st.selectedCommunity;
     final content = _dispatch.text.trim().isNotEmpty
         ? _dispatch.text.trim()
         : 'Attention all ${c['name']} volunteers on site: Lead marshals please assemble near registration desk.';
-    widget.st.sendMessage(
+    final ok = await widget.st.sendMessage(
       '🎙️ [Walkie Dispatch - Live Ops] Ops Lead: "$content"',
     );
-    Navigator.of(context).pop();
+    if (!mounted) return;
+    if (ok) return Navigator.of(context).pop();
+    setState(() => _problem = widget.st.toastMessage);
   }
 
   @override
@@ -699,7 +720,9 @@ class _WalkieBodyState extends State<_WalkieBody>
     return Column(
       children: [
         Text(
-          'Direct live push-to-talk voice channel connecting Admin Leads and field volunteers on duty.',
+          widget.st.live
+              ? 'Hold the button and speak. Your voice message is posted to the community chat when you let go.'
+              : 'Direct live push-to-talk voice channel connecting Admin Leads and field volunteers on duty.',
           textAlign: TextAlign.center,
           style: adcText(13, color: adcGray6),
         ),
@@ -737,7 +760,9 @@ class _WalkieBodyState extends State<_WalkieBody>
                   Lucide('Volume2', size: 38, color: fg),
                   const SizedBox(height: 6),
                   Text(
-                    _talking ? 'TRANSMITTING...' : 'HOLD TO TALK',
+                    _talking
+                        ? (widget.st.live ? 'RECORDING…' : 'TRANSMITTING...')
+                        : 'HOLD TO TALK',
                     style: adcText(11, weight: FontWeight.w800, color: fg),
                   ),
                 ],
@@ -778,43 +803,51 @@ class _WalkieBodyState extends State<_WalkieBody>
                 )
               : null,
         ),
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(bottom: 16),
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: adcFaint,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: adcLine),
+        if (_problem != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(_problem!, style: adcText(12.5, color: adcRed)),
           ),
-          child: Text.rich(
-            TextSpan(
-              children: [
-                const TextSpan(text: 'Frequency: '),
-                const TextSpan(
-                  text: '146.520 MHz',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const TextSpan(text: ' • Channel: '),
-                TextSpan(
-                  text: '${c['name']} Ops',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                TextSpan(
-                  text: ' • ${c['activeVolunteers']} Volunteers Listening',
-                ),
-              ],
+        if (!widget.st.live)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: adcFaint,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: adcLine),
             ),
-            textAlign: TextAlign.center,
-            style: adcText(12, color: adcGray6),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(text: 'Frequency: '),
+                  const TextSpan(
+                    text: '146.520 MHz',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const TextSpan(text: ' • Channel: '),
+                  TextSpan(
+                    text: '${c['name']} Ops',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(
+                    text: ' • ${c['activeVolunteers']} Volunteers Listening',
+                  ),
+                ],
+              ),
+              textAlign: TextAlign.center,
+              style: adcText(12, color: adcGray6),
+            ),
           ),
-        ),
         Align(
           alignment: Alignment.centerLeft,
           child: Padding(
             padding: const EdgeInsets.only(bottom: 6),
             child: Text(
-              'Broadcast Voice Dispatch to Chat:',
+              widget.st.live
+                  ? 'Or send it as text:'
+                  : 'Broadcast Voice Dispatch to Chat:',
               style: adcText(11.5, weight: FontWeight.w700, color: adcGray7),
             ),
           ),

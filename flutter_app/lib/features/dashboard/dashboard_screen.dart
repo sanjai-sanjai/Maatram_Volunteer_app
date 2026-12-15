@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/assets.dart';
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/state/maatram_state.dart';
@@ -11,6 +12,8 @@ import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
 import '../../shared/widgets/app_nav.dart';
 import '../../shared/widgets/overlays.dart';
+import '../adventures/adventures_section.dart';
+import '../account/account_ui.dart';
 import 'blast_popup.dart';
 import 'dashboard_entrance.dart';
 
@@ -72,14 +75,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
         initialStage: widget.query['quote'] == '1' ? 'quote' : 'video',
       );
     }
+    // Rebuild when new data arrives (registrations, notifications…).
+    context.watch<MaatramState>();
     final data = MockData.I;
     final s = data.student;
     final d = data.dashboard;
     final act = data.mock['mockActive'] as Json;
     final op = data.opportunities.first;
-    final pct = ((op['joined'] as num) / (op['capacity'] as num) * 100).round();
+    final pct = (op['capacity'] as num) == 0
+        ? 0
+        : ((op['joined'] as num) / (op['capacity'] as num) * 100).round();
     final role = _session.get('maatram-role') ?? 'student';
-    final category = role == 'alumni' ? 'Alumni' : s['category'] as String;
+    final category = role == 'alumni' && !Live.on
+        ? 'Alumni'
+        : s['category'] as String;
     final width = math.min(MediaQuery.sizeOf(context).width, 520.0);
     final narrow = MediaQuery.sizeOf(context).width <= 390;
 
@@ -153,6 +162,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         trailing: _viewAll(d),
                       ),
                       _opportunityCard(op, pct),
+                      const SizedBox(height: 20),
+                      const AdventuresSection(),
                       const SizedBox(height: 20),
                       _sectionHead('Your Active Volunteering', green: true),
                       _activeCard(act),
@@ -251,7 +262,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 'Bell',
                 'Notifications',
                 () => _openNotifications(context),
-                dot: true,
+                dot: hasUnread(),
               ),
             ),
           ),
@@ -267,7 +278,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         children: [
           ClipOval(
             child: Image.asset(
-              a('dashboard/student-avatar.jpg'),
+              a(
+                Live.on
+                    ? 'dashboard/avatar-generic.png'
+                    : 'dashboard/student-avatar.jpg',
+              ),
               width: 62,
               height: 62,
               fit: BoxFit.cover,
@@ -282,7 +297,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 2),
                   child: Text(
-                    'Good morning, ${s['firstName']}! 👋',
+                    '${_greeting()}, ${s['firstName']}! 👋',
                     style: mqText(
                       size: 17.5,
                       height: 1.2,
@@ -1053,7 +1068,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             onTap: () {
               Navigator.of(ctx).pop();
               _session.remove('maatram-dashboard-entered');
-              navTo(context, '/welcome');
+              logOut(context);
             },
           ),
         ],
@@ -1061,7 +1076,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  static String _greeting() {
+    if (!Live.on) return 'Good morning';
+    final h = DateTime.now().hour;
+    return h < 12
+        ? 'Good morning'
+        : h < 17
+        ? 'Good afternoon'
+        : 'Good evening';
+  }
+
   void _openNotifications(BuildContext context) {
+    markNotificationsRead(context);
     final notes = (MockData.I.mock['mockNotifications'] as List).cast<String>();
     showMqSheet(
       context,

@@ -100,8 +100,8 @@ class _PublishedScreenState extends State<PublishedScreen> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      admin.published != null
-                          ? admin.draft.description
+                      ev.description.isNotEmpty
+                          ? ev.description
                           : 'Join fellow volunteers to plant palm seeds and restore green cover.',
                       style: adText(14, height: 1.5),
                     ),
@@ -123,7 +123,7 @@ class _PublishedScreenState extends State<PublishedScreen> {
   @override
   Widget build(BuildContext context) {
     final admin = context.watch<AdminState>();
-    final ev = admin.published ?? admin.eventById('palm-seeds');
+    final ev = admin.published ?? admin.current;
     Widget shortcut(String icon, String label, VoidCallback onTap) => Expanded(
       child: AdCard(
         radius: 16,

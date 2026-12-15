@@ -4,26 +4,59 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/assets.dart';
+import '../../core/backend/auth_store.dart' show accountError;
+import '../../core/backend/community_feed.dart' show fileSize;
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/state/maatram_state.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
 import '../../shared/widgets/additional_shared.dart';
-import '../opportunities/opportunity_screens.dart' show MaSelect;
+import '../chat/live_chat.dart' show pickFilesWithBytes;
+import '../opportunities/opportunity_screens.dart'
+    show MaSelect, getOpportunity;
 
 /// Port of `fund-screens.tsx` (`/fund-request`, `/fund-request/success`).
 
-FundRequestDraft initialFundDraft() => FundRequestDraft(
-  title: 'Travel Allowance',
-  description:
-      'Travelled to the event location (Chennai) for Palm Seeds Plantation.',
-  amount: '250',
-  category: 'Travel',
-  payment: 'UPI',
-  reference: 'sanjai-1806@okaxis',
-  files: ['Bus_Ticket.jpg'],
-);
+/// The event the expense belongs to: the one asked for, or the first joined.
+Json? fundEvent(BuildContext context, String? id) {
+  if (!Live.on) return null;
+  final joined = context.read<MaatramState>().joined;
+  final pick = joined.contains(id) ? id : joined.firstOrNull;
+  return pick == null ? null : getOpportunity(pick);
+}
+
+String _eventName(Json? event) => !Live.on
+    ? 'Palm Seeds Plantation'
+    : '${event?['name'] ?? 'No event joined yet'}';
+
+String _chatOf(Json? event) => !Live.on
+    ? '/community/palm-plantation/chat'
+    : event == null
+    ? '/community'
+    : '/community/${event['id']}/chat?tab=action';
+
+FundRequestDraft initialFundDraft() => Live.on
+    ? FundRequestDraft(
+        title: 'Travel Allowance',
+        description: '',
+        amount: '',
+        category: 'Travel',
+        payment: 'UPI',
+        reference: '',
+        files: [],
+      )
+    : FundRequestDraft(
+        title: 'Travel Allowance',
+        description:
+            'Travelled to the event location (Chennai) for Palm Seeds Plantation.',
+        amount: '250',
+        category: 'Travel',
+        payment: 'UPI',
+        reference: 'sanjai-1806@okaxis',
+        files: ['Bus_Ticket.jpg'],
+      );
 
 TextStyle _t(
   double size, {
@@ -33,7 +66,7 @@ TextStyle _t(
 }) => mqText(size: size, weight: weight, color: color, height: height);
 
 /// `.ma-fund-title` — title sits beside the back icon (header has no logo here).
-Widget _fundTitle({bool wallet = true}) => Transform.translate(
+Widget _fundTitle(String event, {bool wallet = true}) => Transform.translate(
   offset: const Offset(0, -29),
   child: Padding(
     padding: const EdgeInsets.only(left: 48),
@@ -50,7 +83,7 @@ Widget _fundTitle({bool wallet = true}) => Transform.translate(
                 style: _t(19, weight: FontWeight.w800, height: 1.2),
               ),
               const SizedBox(height: 4),
-              Text('Palm Seeds Plantation', style: _t(10)),
+              Text(event, style: _t(10)),
             ],
           ),
           if (wallet)
@@ -71,7 +104,8 @@ Widget _fundTitle({bool wallet = true}) => Transform.translate(
 );
 
 class FundScreen extends StatefulWidget {
-  const FundScreen({super.key});
+  const FundScreen({super.key, this.eventId});
+  final String? eventId;
 
   @override
   State<FundScreen> createState() => _FundScreenState();
@@ -80,6 +114,8 @@ class FundScreen extends StatefulWidget {
 class _FundScreenState extends State<FundScreen> {
   final FundRequestDraft _d = initialFundDraft();
   List<String> _errors = const [];
+  bool _busy = false;
+  late final Json? _event = fundEvent(context, widget.eventId);
   late final _desc = TextEditingController(text: _d.description);
   late final _amount = TextEditingController(text: _d.amount);
   late final _upi = TextEditingController(text: _d.reference);
@@ -94,7 +130,7 @@ class _FundScreenState extends State<FundScreen> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     _d
       ..description = _desc.text
       ..amount = _amount.text
@@ -103,14 +139,58 @@ class _FundScreenState extends State<FundScreen> {
       ..ifsc = _ifsc.text;
     final found = validateFundRequest(_d);
     setState(() => _errors = found);
-    if (found.isEmpty) {
-      context.read<MaatramState>().submitFund(_d);
-      navTo(context, '/fund-request/success');
+    if (found.isNotEmpty) return;
+    if (Live.on && _event == null) {
+      setState(
+        () => _errors = ['Register for an event before requesting funds.'],
+      );
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await context.read<MaatramState>().submitFund(
+        _d,
+        eventId: _event?['id'] as String?,
+      );
+      if (!mounted) return;
+      navTo(
+        context,
+        Live.on
+            ? '/fund-request/success?event=${_event!['id']}'
+            : '/fund-request/success',
+      );
+    } catch (e) {
+      if (mounted) setState(() => _errors = [accountError(e)]);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _addFiles() async {
     if (_d.files.length >= 5) return;
+    if (Live.on) {
+      try {
+        final picked = await pickFilesWithBytes(
+          extensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+        );
+        if (picked.isEmpty || !mounted) return;
+        final tooBig = [
+          for (final (name, b) in picked)
+            if (b.length > 10 * 1024 * 1024) name,
+        ];
+        setState(() {
+          for (final (name, b) in picked) {
+            if (tooBig.contains(name) || _d.files.length >= 5) continue;
+            _d.bytes[name] = b;
+            if (!_d.files.contains(name)) _d.files = [..._d.files, name];
+          }
+          _errors = [for (final n in tooBig) '$n is larger than 10 MB.'];
+        });
+      } catch (e) {
+        if (mounted) setState(() => _errors = [accountError(e)]);
+      }
+      return;
+    }
     try {
       final res = await FilePicker.pickFiles(
         type: FileType.custom,
@@ -206,13 +286,13 @@ class _FundScreenState extends State<FundScreen> {
   Widget build(BuildContext context) {
     return MaPage(
       children: [
-        const MaHeader(
-          back: '/community/palm-plantation/chat',
+        MaHeader(
+          back: _chatOf(_event),
           height: 30,
           showLogo: false,
           marginBottom: 0,
         ),
-        _fundTitle(),
+        _fundTitle(_eventName(_event)),
         const MaNotice(
           text:
               'Raise a reimbursement request for event-related expenses (e.g., travel allowance, food, materials, etc.).',
@@ -363,7 +443,12 @@ class _FundScreenState extends State<FundScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(name, style: _t(9, weight: FontWeight.w700)),
-                              Text('236 KB', style: _t(8)),
+                              Text(
+                                _d.bytes[name] == null
+                                    ? '236 KB'
+                                    : fileSize(_d.bytes[name]!.length),
+                                style: _t(8),
+                              ),
                             ],
                           ),
                         ),
@@ -522,8 +607,11 @@ class _FundScreenState extends State<FundScreen> {
             ),
           ),
         MaPrimary(
-          onTap: _submit,
-          child: const Gap([Lucide('Send', size: 17), Text('Submit Request')]),
+          onTap: _busy ? null : _submit,
+          child: Gap([
+            const Lucide('Send', size: 17),
+            Text(_busy ? 'Sending…' : 'Submit Request'),
+          ]),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -612,15 +700,18 @@ class _Dashed extends CustomPainter {
 }
 
 class FundSuccessScreen extends StatelessWidget {
-  const FundSuccessScreen({super.key});
+  const FundSuccessScreen({super.key, this.eventId});
+  final String? eventId;
 
   @override
   Widget build(BuildContext context) {
-    final d = context.watch<MaatramState>().fundRequest ?? initialFundDraft();
+    final state = context.watch<MaatramState>();
+    final d = state.fundRequest ?? initialFundDraft();
+    final event = fundEvent(context, eventId);
     final summary = [
       ('Tag', 'Expense Title', d.title),
       ('Coins', 'Amount Requested', '₹ ${d.amount}'),
-      ('CalendarDays', 'Event', 'Palm Seeds Plantation'),
+      ('CalendarDays', 'Event', _eventName(event)),
       (
         'FileText',
         'Bills Attached',
@@ -680,7 +771,7 @@ class FundSuccessScreen extends StatelessWidget {
           showLogo: false,
           marginBottom: 0,
         ),
-        _fundTitle(wallet: false),
+        _fundTitle(_eventName(event), wallet: false),
         SizedBox(
           height: 170,
           child: Center(
@@ -832,7 +923,9 @@ class FundSuccessScreen extends StatelessWidget {
                             'Send',
                             'Submitted',
                             active: true,
-                            sub: 'Nov 02, 10:35 AM',
+                            sub: Live.on
+                                ? state.fundReference
+                                : 'Nov 02, 10:35 AM',
                           ),
                           step('Search', 'Under\nVerification'),
                           step('Check', 'Amount\nCredited'),
@@ -867,9 +960,9 @@ class FundSuccessScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        const MaForward(
-          to: '/community/palm-plantation/chat',
-          children: [Lucide('Home', size: 17), Text('Back to Community')],
+        MaForward(
+          to: _chatOf(event),
+          children: const [Lucide('Home', size: 17), Text('Back to Community')],
         ),
         const SizedBox(height: 10),
       ],

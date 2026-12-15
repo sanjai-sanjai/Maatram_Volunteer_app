@@ -7,6 +7,7 @@ import '../../core/assets.dart';
 import '../../core/routing/nav.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
+import '../chat/live_chat.dart' show PrivateImage;
 import '../../core/platform/local_media.dart';
 import '../../shared/widgets/floating_panel.dart';
 
@@ -56,7 +57,8 @@ TextStyle adText(
   letterSpacingEm: letterSpacingEm,
 );
 
-/// Image from a web path (`/src/assets/...`, `/assets/...`) or a local file.
+/// Image from a web path (`/src/assets/...`, `/assets/...`), a web link, a
+/// `private:bucket/path` file, or a local file.
 Widget adImage(
   String src, {
   double? width,
@@ -64,6 +66,34 @@ Widget adImage(
   BoxFit fit = BoxFit.cover,
   String? semanticLabel,
 }) {
+  if (src.isEmpty) src = 'assets/src/admin/palm-seeds-event-image.png';
+  if (src.startsWith('private:')) {
+    final cut = src.indexOf('/');
+    return PrivateImage(
+      src.substring(8, cut),
+      src.substring(cut + 1),
+      width: width,
+      height: height,
+      fit: fit,
+      label: semanticLabel ?? 'Photo',
+    );
+  }
+  if (src.startsWith('https://') || src.startsWith('http://')) {
+    return Image.network(
+      src,
+      width: width,
+      height: height,
+      fit: fit,
+      semanticLabel: semanticLabel,
+      errorBuilder: (_, _, _) => Image.asset(
+        'assets/src/admin/palm-seeds-event-image.png',
+        width: width,
+        height: height,
+        fit: fit,
+        semanticLabel: semanticLabel,
+      ),
+    );
+  }
   if (src.startsWith('/')) {
     final mapped = asset(src);
     if (!mapped.startsWith('/')) {

@@ -801,8 +801,12 @@ class PlayableVoiceMessage extends StatefulWidget {
     super.key,
     this.audioPath,
     this.duration = '0:08',
+    this.remote = false,
   });
+
+  /// A recording on this device, or a link when [remote].
   final String? audioPath;
+  final bool remote;
   final String duration;
 
   @override
@@ -816,6 +820,7 @@ class _PlayableVoiceMessageState extends State<PlayableVoiceMessage> {
   StreamSubscription<void>? _done;
 
   Future<void> _toggle() async {
+    if (widget.remote && widget.audioPath == null) return; // still loading
     if (widget.audioPath == null) {
       // No recording available (simulated recorder) → visual playback only, as in React.
       setState(() => _playing = !_playing);
@@ -835,7 +840,11 @@ class _PlayableVoiceMessageState extends State<PlayableVoiceMessage> {
     } else {
       setState(() => _playing = true);
       try {
-        await p.play(localAudioSource(widget.audioPath!));
+        await p.play(
+          widget.remote
+              ? UrlSource(widget.audioPath!)
+              : localAudioSource(widget.audioPath!),
+        );
       } catch (e) {
         debugPrint('Voice note playback failed: $e');
         if (mounted) setState(() => _playing = false);

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import 'app.dart';
+import 'core/backend/auth_store.dart';
 import 'core/data/mock_data.dart';
 import 'core/routing/router.dart' show AppErrorView;
 
@@ -22,5 +23,13 @@ Future<void> main() async {
   // Root errorComponent equivalent: a crashing page shows a recoverable error view.
   ErrorWidget.builder = (details) => AppErrorView(details: details);
   await MockData.load();
+  try {
+    await AuthStore.start();
+  } catch (e, st) {
+    // The sample-data demo still works; sign-in reports that it is unavailable.
+    FlutterError.reportError(
+      FlutterErrorDetails(exception: e, stack: st, library: 'accounts'),
+    );
+  }
   runApp(const MaatramApp());
 }

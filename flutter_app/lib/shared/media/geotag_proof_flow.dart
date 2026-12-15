@@ -12,6 +12,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/backend/auth_store.dart' show accountError;
+import '../../core/backend/live.dart';
 import '../../core/assets.dart';
 import '../../core/theme/tokens.dart';
 import '../icons/lucide.dart';
@@ -49,9 +51,12 @@ class GeotaggedPhoto {
     required this.coords,
     required this.lat,
     required this.lng,
+    this.accuracy = 0,
+    this.takenAt,
   });
   final String id, path, timestamp, locationName, coords;
-  final double lat, lng;
+  final double lat, lng, accuracy;
+  final DateTime? takenAt;
 }
 
 class DeviceLocation {
@@ -278,6 +283,20 @@ void drawGeotagStamp(
 
 const _eventLine = 'Sangamam Community · Palm Seeds Plantation';
 
+/// A proof for a real event: it needs a real position, and [submit] stores it
+/// and returns the reference number.
+class ProofTarget {
+  const ProofTarget({
+    required this.eventName,
+    required this.place,
+    required this.photosNeeded,
+    required this.submit,
+  });
+  final String eventName, place;
+  final int photosNeeded;
+  final Future<String> Function(List<GeotaggedPhoto> photos) submit;
+}
+
 Future<String> _savePng(ui.Image img) async {
   final data = await img.toByteData(format: ui.ImageByteFormat.png);
   return savePngBytes(data!.buffer.asUint8List());
@@ -291,6 +310,7 @@ Future<String> _stampAndSave(
   bool mirror = false,
   required DeviceLocation loc,
   required String time,
+  String eventLine = _eventLine,
   Gradient? fallback,
 }) async {
   final rec = ui.PictureRecorder();
@@ -331,7 +351,7 @@ Future<String> _stampAndSave(
     c,
     w,
     h,
-    _eventLine,
+    eventLine,
     loc.address,
     '${loc.coordsText} · ±${_num(loc.accuracy)}m',
     time,
@@ -358,6 +378,7 @@ String _timeOnly(DateTime d) {
 Future<void> showGeotagProofModal(
   BuildContext context, {
   required ValueChanged<int> onSubmitSuccess,
+  ProofTarget? target,
 }) {
   return showGeneralDialog(
     context: context,
@@ -368,14 +389,15 @@ Future<void> showGeotagProofModal(
     transitionBuilder: popTransition(),
     pageBuilder: (ctx, _, _) => BackdropFilter(
       filter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-      child: _GeotagProof(onSubmitSuccess: onSubmitSuccess),
+      child: _GeotagProof(onSubmitSuccess: onSubmitSuccess, target: target),
     ),
   );
 }
 
 class _GeotagProof extends StatefulWidget {
-  const _GeotagProof({required this.onSubmitSuccess});
+  const _GeotagProof({required this.onSubmitSuccess, this.target});
   final ValueChanged<int> onSubmitSuccess;
+  final ProofTarget? target;
 
   @override
   State<_GeotagProof> createState() => _GeotagProofState();
@@ -384,27 +406,54 @@ class _GeotagProof extends StatefulWidget {
 class _GeotagProofState extends State<_GeotagProof> {
   final List<GeotaggedPhoto> _photos = [];
   DeviceLocation _loc = DeviceLocation.fallback;
+  bool _located = false, _busy = false;
   String? _error;
+
+  String get _line => widget.target?.eventName ?? _eventLine;
 
   @override
   void initState() {
     super.initState();
     fetchDeviceLocation().then((l) {
-      if (l != null && mounted) setState(() => _loc = l);
+      if (l != null && mounted) {
+        setState(() {
+          _loc = l;
+          _located = true;
+        });
+      }
     });
+  }
+
+  /// A real proof must never carry the sample position.
+  Future<bool> _hasLocation() async {
+    if (widget.target == null || _located) return true;
+    final l = await fetchDeviceLocation();
+    if (!mounted) return false;
+    setState(() {
+      if (l == null) {
+        _error =
+            'Your location could not be read. Turn on location and allow access for this app, then try again.';
+      } else {
+        _loc = l;
+        _located = true;
+        _error = null;
+      }
+    });
+    return l != null;
   }
 
   Future<void> _openCamera() async {
     final photo = await Navigator.of(context).push<GeotaggedPhoto>(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (_) => const LiveGeotagCamera(),
+        builder: (_) => LiveGeotagCamera(target: widget.target),
       ),
     );
     if (photo != null && mounted) setState(() => _photos.add(photo));
   }
 
   Future<void> _upload() async {
+    if (!await _hasLocation()) return;
     try {
       final files = await ImagePicker().pickMultiImage();
       for (var i = 0; i < files.length; i++) {
@@ -416,6 +465,7 @@ class _GeotagProofState extends State<_GeotagProof> {
           600,
           loc: _loc,
           time: formatLiveTime(now),
+          eventLine: _line,
         );
         if (!mounted) return;
         setState(
@@ -428,6 +478,8 @@ class _GeotagProofState extends State<_GeotagProof> {
               coords: _loc.coordsText,
               lat: _loc.lat,
               lng: _loc.lng,
+              accuracy: _loc.accuracy,
+              takenAt: now,
             ),
           ),
         );
@@ -446,15 +498,35 @@ class _GeotagProofState extends State<_GeotagProof> {
     final ok = await showPopDialog<bool>(
       context: context,
       barrierColor: const Color.fromRGBO(0, 0, 0, 0.65),
-      builder: (_) => _WarningDialog(count: n),
+      builder: (_) => _WarningDialog(count: n, target: widget.target),
     );
     if (ok != true || !mounted) return;
+    String? reference;
+    if (widget.target case final target?) {
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      try {
+        reference = await target.submit(_photos);
+      } catch (e) {
+        if (mounted) setState(() => _error = accountError(e));
+        return;
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      if (!mounted) return;
+    }
     widget.onSubmitSuccess(n);
     await showPopDialog<void>(
       context: context,
       barrierDismissible: false,
       barrierColor: const Color.fromRGBO(0, 0, 0, 0.65),
-      builder: (_) => _CongratsDialog(count: n),
+      builder: (_) => _CongratsDialog(
+        count: n,
+        reference: reference,
+        eventName: widget.target?.eventName,
+      ),
     );
     if (mounted) Navigator.of(context).pop();
   }
@@ -533,7 +605,7 @@ class _GeotagProofState extends State<_GeotagProof> {
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              Text(_eventLine, style: _t(11, color: _g500)),
+                              Text(_line, style: _t(11, color: _g500)),
                             ],
                           ),
                         ),
@@ -602,14 +674,20 @@ class _GeotagProofState extends State<_GeotagProof> {
                       children: [
                         _pillBtn(
                           icon: 'CheckCircle2',
-                          label: 'Submit Proof ($n Photo${n != 1 ? 's' : ''})',
-                          onTap: n == 0 ? null : _confirm,
+                          label: _busy
+                              ? 'Uploading…'
+                              : 'Submit Proof ($n Photo${n != 1 ? 's' : ''})',
+                          onTap: _busy || n < (widget.target?.photosNeeded ?? 1)
+                              ? null
+                              : _confirm,
                           size: 14,
                           padding: 13,
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Your proofs will be reviewed by coordinator Aravind K before impact hours are credited.',
+                          widget.target == null
+                              ? 'Your proofs will be reviewed by coordinator Aravind K before impact hours are credited.'
+                              : 'Add at least ${widget.target!.photosNeeded} photo(s). An admin reviews them before your hours are credited.',
                           textAlign: TextAlign.center,
                           style: _t(10.5, color: _g500),
                         ),
@@ -1164,8 +1242,9 @@ Widget _roundBtn(
 );
 
 class _WarningDialog extends StatelessWidget {
-  const _WarningDialog({required this.count});
+  const _WarningDialog({required this.count, this.target});
   final int count;
+  final ProofTarget? target;
 
   @override
   Widget build(BuildContext context) {
@@ -1216,7 +1295,11 @@ class _WarningDialog extends StatelessWidget {
                 text: '$count geotagged photo${count != 1 ? 's' : ''}',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              const TextSpan(text: ' for the Sangamam Event?'),
+              TextSpan(
+                text: target == null
+                    ? ' for the Sangamam Event?'
+                    : ' for ${target!.eventName}?',
+              ),
             ],
           ),
           textAlign: TextAlign.center,
@@ -1236,7 +1319,7 @@ class _WarningDialog extends StatelessWidget {
               row(
                 'MapPin',
                 const Color(0xFFD97706),
-                'Semmozhi Poonga, Chennai (13.0489° N)',
+                target?.place ?? 'Semmozhi Poonga, Chennai (13.0489° N)',
               ),
               row(
                 'ShieldCheck',
@@ -1273,9 +1356,11 @@ class _WarningDialog extends StatelessWidget {
 }
 
 class _CongratsDialog extends StatelessWidget {
-  _CongratsDialog({required this.count});
+  _CongratsDialog({required this.count, String? reference, this.eventName})
+    : _ref = reference ?? 'SG-PRF-${1000 + math.Random().nextInt(9000)}';
   final int count;
-  final String _ref = 'SG-PRF-${1000 + math.Random().nextInt(9000)}';
+  final String _ref;
+  final String? eventName;
 
   @override
   Widget build(BuildContext context) {
@@ -1365,7 +1450,7 @@ class _CongratsDialog extends StatelessWidget {
               row(
                 'Event:',
                 Text(
-                  'Palm Seeds Plantation',
+                  eventName ?? 'Palm Seeds Plantation',
                   style: _t(12, weight: FontWeight.w700),
                 ),
               ),
@@ -1376,7 +1461,7 @@ class _CongratsDialog extends StatelessWidget {
               row(
                 'Hours to Credit:',
                 Text(
-                  '12h 30m',
+                  eventName == null ? '12h 30m' : 'After approval',
                   style: _t(
                     12,
                     weight: FontWeight.w700,
@@ -1405,7 +1490,8 @@ class _CongratsDialog extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class LiveGeotagCamera extends StatefulWidget {
-  const LiveGeotagCamera({super.key});
+  const LiveGeotagCamera({super.key, this.target});
+  final ProofTarget? target;
 
   @override
   State<LiveGeotagCamera> createState() => _LiveGeotagCameraState();
@@ -1423,6 +1509,7 @@ class _LiveGeotagCameraState extends State<LiveGeotagCamera>
   bool _locating = false;
   bool _busy = false;
   DeviceLocation _coords = DeviceLocation.fallback;
+  bool _located = false;
   StreamSubscription<Position>? _watch;
   late final AnimationController _spin = AnimationController(
     vsync: this,
@@ -1454,13 +1541,13 @@ class _LiveGeotagCameraState extends State<LiveGeotagCamera>
           ),
         ).listen((pos) {
           if (mounted) {
-            setState(
-              () => _coords = _coords.copyWith(
+            setState(() {
+              _coords = _coords.copyWith(
                 lat: _fixed(pos.latitude, 5),
                 lng: _fixed(pos.longitude, 5),
                 accuracy: _fixed(pos.accuracy == 0 ? 5 : pos.accuracy, 1),
-              ),
-            );
+              );
+            });
           }
         }, onError: (Object e) => debugPrint('Location watch error: $e'));
   }
@@ -1472,7 +1559,10 @@ class _LiveGeotagCameraState extends State<LiveGeotagCamera>
     if (!mounted) return;
     _spin.stop();
     setState(() {
-      if (l != null) _coords = l;
+      if (l != null) {
+        _coords = l;
+        _located = true;
+      }
       _locating = false;
     });
   }
@@ -1522,6 +1612,22 @@ class _LiveGeotagCameraState extends State<LiveGeotagCamera>
 
   Future<void> _snap() async {
     if (_busy) return;
+    if (widget.target != null) {
+      // Real proofs need the real camera and the real position.
+      if (!_active) {
+        setState(() => _cameraError ??= 'The camera is not ready yet.');
+        return;
+      }
+      if (!_located) {
+        setState(
+          () => _cameraError =
+              'Waiting for your location. Turn on location and allow access.',
+        );
+        if (!_locating) await _refreshLocation();
+        if (!mounted || !_located) return;
+        setState(() => _cameraError = null);
+      }
+    }
     setState(() {
       _flash = true;
       _busy = true;
@@ -1556,6 +1662,7 @@ class _LiveGeotagCameraState extends State<LiveGeotagCamera>
         mirror: _front && _active,
         loc: _coords,
         time: _clock,
+        eventLine: widget.target?.eventName ?? _eventLine,
       );
       if (!mounted) return;
       Navigator.of(context).pop(
@@ -1567,6 +1674,8 @@ class _LiveGeotagCameraState extends State<LiveGeotagCamera>
           coords: _coords.coordsText,
           lat: _coords.lat,
           lng: _coords.lng,
+          accuracy: _coords.accuracy,
+          takenAt: DateTime.now(),
         ),
       );
     } on CameraException catch (e) {
@@ -2028,7 +2137,7 @@ class _LiveGeotagCameraState extends State<LiveGeotagCamera>
                                     ),
                                     const SizedBox(height: 3),
                                     Text(
-                                      _eventLine,
+                                      widget.target?.eventName ?? _eventLine,
                                       style: _t(
                                         11.5,
                                         weight: FontWeight.w700,
@@ -2173,11 +2282,13 @@ class _LiveGeotagCameraState extends State<LiveGeotagCamera>
 
 Future<void> showFeedbackModal(
   BuildContext context, {
-  required ValueChanged<String> onSubmit,
+  required FutureOr<void> Function(int rating, List<String> tags, String text)
+  onSubmit,
+  String eventName = 'Palm Seeds Plantation',
 }) => showPopDialog(
   context: context,
   barrierColor: const Color.fromRGBO(0, 0, 0, 0.6),
-  builder: (_) => _FeedbackModal(onSubmit: onSubmit),
+  builder: (_) => _FeedbackModal(onSubmit: onSubmit, eventName: eventName),
 );
 
 Widget _modalCard({required Widget header, required Widget body}) => Dialog(
@@ -2237,32 +2348,58 @@ InputDecoration _areaDecoration(
 );
 
 class _FeedbackModal extends StatefulWidget {
-  const _FeedbackModal({required this.onSubmit});
-  final ValueChanged<String> onSubmit;
+  const _FeedbackModal({required this.onSubmit, required this.eventName});
+  final FutureOr<void> Function(int rating, List<String> tags, String text)
+  onSubmit;
+  final String eventName;
 
   @override
   State<_FeedbackModal> createState() => _FeedbackModalState();
 }
 
 class _FeedbackModalState extends State<_FeedbackModal> {
-  int _rating = 5;
-  final Set<String> _tags = {'Great Organization', 'Helpful Mentors'};
+  // Real feedback starts empty; the demo shows a filled-in example.
+  int _rating = Live.on ? 0 : 5;
+  final Set<String> _tags = Live.on
+      ? {}
+      : {'Great Organization', 'Helpful Mentors'};
+  bool _busy = false;
+  String? _error;
   final _comment = TextEditingController();
   bool _submitted = false;
   Timer? _timer;
   static const _available = [
     'Great Organization',
     'Helpful Mentors',
-    'Loved Palm Planting',
+    'Loved the Activity',
     'Well Coordinated',
     'Inspiring Team',
     'Timely Guidance',
   ];
 
-  void _send() {
+  Future<void> _send() async {
+    if (_rating == 0) {
+      setState(() => _error = 'Choose a star rating first.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onSubmit(_rating, _tags.toList(), _comment.text.trim());
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = accountError(e);
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
     setState(() => _submitted = true);
     _timer = Timer(const Duration(milliseconds: 1500), () {
-      widget.onSubmit(_comment.text);
       if (mounted) Navigator.of(context).pop();
     });
   }
@@ -2319,16 +2456,16 @@ class _FeedbackModalState extends State<_FeedbackModal> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text.rich(
-                    const TextSpan(
+                    TextSpan(
                       children: [
-                        TextSpan(
+                        const TextSpan(
                           text: 'How was your experience participating in the ',
                         ),
                         TextSpan(
-                          text: 'Palm Seeds Plantation',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                          text: widget.eventName,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        TextSpan(text: ' event?'),
+                        const TextSpan(text: ' event?'),
                       ],
                     ),
                     style: _t(13, color: _g600, height: 1.4),
@@ -2437,13 +2574,27 @@ class _FeedbackModalState extends State<_FeedbackModal> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  _roundIconBtn('Send', 'Submit Feedback', _send),
+                  if (_error != null) ...[
+                    _inlineError(_error!),
+                    const SizedBox(height: 10),
+                  ],
+                  _roundIconBtn(
+                    'Send',
+                    _busy ? 'Sending…' : 'Submit Feedback',
+                    _busy ? null : _send,
+                  ),
                 ],
               ),
             ),
     );
   }
 }
+
+Widget _inlineError(String text) => Text(
+  text,
+  textAlign: TextAlign.center,
+  style: _t(12, weight: FontWeight.w600, color: const Color(0xFFDC2626)),
+);
 
 Widget _roundIconBtn(String icon, String label, VoidCallback? onTap) => Opacity(
   opacity: onTap == null ? 0.5 : 1,
@@ -2495,7 +2646,7 @@ class IssueReport {
 
 Future<void> showReportIssueModal(
   BuildContext context, {
-  required ValueChanged<IssueReport> onSubmit,
+  required FutureOr<String?> Function(IssueReport report) onSubmit,
 }) => showPopDialog(
   context: context,
   barrierColor: const Color.fromRGBO(0, 0, 0, 0.6),
@@ -2504,7 +2655,9 @@ Future<void> showReportIssueModal(
 
 class _ReportIssue extends StatefulWidget {
   const _ReportIssue({required this.onSubmit});
-  final ValueChanged<IssueReport> onSubmit;
+
+  /// Returns the stored reference, or null in the demo.
+  final FutureOr<String?> Function(IssueReport report) onSubmit;
 
   @override
   State<_ReportIssue> createState() => _ReportIssueState();
@@ -2514,7 +2667,8 @@ class _ReportIssueState extends State<_ReportIssue> {
   String _category = 'Tools & Equipment';
   String _priority = 'Normal';
   final _desc = TextEditingController();
-  bool _submitted = false;
+  bool _submitted = false, _busy = false;
+  String? _error;
   String _id = '';
   static const _cats = [
     ('Tools & Equipment', 'Tools & Equipment', '🛠️'),
@@ -2536,21 +2690,32 @@ class _ReportIssueState extends State<_ReportIssue> {
     super.dispose();
   }
 
-  void _submit() {
-    if (_desc.text.trim().isEmpty) return;
+  Future<void> _submit() async {
+    if (_desc.text.trim().isEmpty || _busy) return;
     final id = 'SG-REP-${1000 + math.Random().nextInt(9000)}';
     setState(() {
-      _id = id;
-      _submitted = true;
+      _busy = true;
+      _error = null;
     });
-    widget.onSubmit(
-      IssueReport(
-        category: _category,
-        description: _desc.text.trim(),
-        priority: _priority,
-        id: id,
-      ),
-    );
+    try {
+      final stored = await widget.onSubmit(
+        IssueReport(
+          category: _category,
+          description: _desc.text.trim(),
+          priority: _priority,
+          id: id,
+        ),
+      );
+      if (!mounted) return;
+      setState(() {
+        _id = stored ?? id;
+        _submitted = true;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = accountError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -2852,10 +3017,14 @@ class _ReportIssueState extends State<_ReportIssue> {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  if (_error != null) ...[
+                    _inlineError(_error!),
+                    const SizedBox(height: 10),
+                  ],
                   _roundIconBtn(
                     'Send',
                     'Submit Report to Coordinator',
-                    _desc.text.trim().isEmpty ? null : _submit,
+                    _busy || _desc.text.trim().isEmpty ? null : _submit,
                   ),
                 ],
               ),

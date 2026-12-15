@@ -5,11 +5,15 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/backend/auth_store.dart' show accountError;
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/state/admin_state.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
+import '../../core/services/event_details.dart';
+import '../../shared/media/geotag_proof_flow.dart' show fetchDeviceLocation;
 import 'admin_ui.dart';
 
 /// Ports of the Create Opportunity wizard:
@@ -192,6 +196,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     for (final k in [
       'type',
       'name',
+      'when',
       'location',
       'volunteers',
       'description',
@@ -247,6 +252,21 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
       );
       setState(() => _generating = false);
     });
+  }
+
+  Future<void> _useMyLocation() async {
+    setState(() => _locNote = 'Finding your location…');
+    final l = await fetchDeviceLocation();
+    if (!mounted) return;
+    if (l == null) {
+      setState(
+        () => _locNote =
+            'Your location is not available. Allow location access, or type it.',
+      );
+      return;
+    }
+    _a.update((d) => d.location = l.address);
+    setState(() => _locNote = 'Location set from your device.');
   }
 
   /// Same simulated dictation as React (`speak`): fills a sample after 2.2 s.
@@ -423,6 +443,21 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               ),
               const SizedBox(height: 16),
               _field(
+                fieldKey: 'when',
+                icon: 'CalendarDays',
+                label: 'Date & Time',
+                child: EventWhenPicker(
+                  date: d.date,
+                  time: d.time,
+                  onChanged: (date, time) => admin.update(
+                    (d) => d
+                      ..date = date
+                      ..time = time,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              _field(
                 fieldKey: 'location',
                 icon: 'MapPin',
                 label: 'Location',
@@ -439,13 +474,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                         size: 20,
                         color: Ad.ink,
                       ),
-                      onPressed: () {
-                        admin.update((d) => d.location = 'Chennai, Tamil Nadu');
-                        setState(
-                          () => _locNote =
-                              'Location set to Chennai, Tamil Nadu (simulated).',
-                        );
-                      },
+                      onPressed: _useMyLocation,
                     ),
                   ),
                 ),
@@ -736,45 +765,48 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        Semantics(
-          button: true,
-          label: 'Tap to speak',
-          child: GestureDetector(
-            onTap: _speak,
-            child: CustomPaint(
-              foregroundPainter: _DashedRRect(
-                color: const Color(0xFFEBCB6A),
-                radius: 18,
-              ),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(12, 16, 12, 10),
-                decoration: BoxDecoration(
-                  color: Ad.cream,
-                  borderRadius: BorderRadius.circular(18),
+        // The sample dictation is only for the demo; phones have a mic key on
+        // the keyboard.
+        if (!Live.on) const SizedBox(height: 12),
+        if (!Live.on)
+          Semantics(
+            button: true,
+            label: 'Tap to speak',
+            child: GestureDetector(
+              onTap: _speak,
+              child: CustomPaint(
+                foregroundPainter: _DashedRRect(
+                  color: const Color(0xFFEBCB6A),
+                  radius: 18,
                 ),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(child: _Wave(active: _listening)),
-                        const SizedBox(width: 8),
-                        _MicButton(listening: _listening),
-                        const SizedBox(width: 8),
-                        Expanded(child: _Wave(active: _listening)),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _listening ? 'Listening… speak now' : 'Tap to speak',
-                      style: adText(14, weight: FontWeight.w600),
-                    ),
-                  ],
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(12, 16, 12, 10),
+                  decoration: BoxDecoration(
+                    color: Ad.cream,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(child: _Wave(active: _listening)),
+                          const SizedBox(width: 8),
+                          _MicButton(listening: _listening),
+                          const SizedBox(width: 8),
+                          Expanded(child: _Wave(active: _listening)),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _listening ? 'Listening… speak now' : 'Tap to speak',
+                        style: adText(14, weight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -1598,7 +1630,10 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
       'A dedicated group for communication, updates, attendance, proofs and coordination of this event.';
   String _problem = '';
 
-  void _publish() {
+  bool _busy = false;
+
+  Future<void> _publish() async {
+    if (_busy) return;
     final admin = context.read<AdminState>();
     final missing = {
       ...validateDetails(admin.draft),
@@ -1608,8 +1643,19 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
       setState(() => _problem = missing.values.first);
       return;
     }
-    admin.publish();
-    navReplace(context, '/admin/opportunities/published');
+    setState(() {
+      _busy = true;
+      _problem = '';
+    });
+    try {
+      await admin.publish();
+    } catch (e) {
+      if (mounted) setState(() => _problem = accountError(e));
+      return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (mounted) navReplace(context, '/admin/opportunities/published');
   }
 
   Future<void> _edit(String which) async {
@@ -1810,13 +1856,106 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
             onTap: () => navReplace(context, '/admin/opportunities/new'),
           ),
           AdButton(
-            label: 'Publish Opportunity',
+            label: _busy ? 'Publishing…' : 'Publish Opportunity',
             icon: 'Megaphone',
             minHeight: 54,
             fontSize: 15,
-            onTap: _publish,
+            onTap: _busy ? null : _publish,
           ),
         ], context),
+      ],
+    );
+  }
+}
+
+/// Date, start and end time, kept as the text the event cards show
+/// ("Nov 02, 2026" and "9:00 AM – 12:00 PM").
+class EventWhenPicker extends StatelessWidget {
+  const EventWhenPicker({
+    super.key,
+    required this.date,
+    required this.time,
+    required this.onChanged,
+  });
+  final String date, time;
+  final void Function(String date, String time) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = time.split(RegExp(r'\s*–\s*'));
+    final from = parts.first;
+    final to = parts.length > 1 ? parts[1] : '';
+
+    Future<void> pickDate() async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final current = parseEventDate(date);
+      final d = await showDatePicker(
+        context: context,
+        initialDate: current == null || current.isBefore(today)
+            ? today
+            : current,
+        firstDate: today,
+        lastDate: DateTime(now.year + 2, 12, 31),
+      );
+      if (d != null) onChanged(formatEventDate(d), time);
+    }
+
+    Future<void> pickTime(bool start) async {
+      final current = parseEventTime(start ? from : to);
+      final t = await showTimePicker(
+        context: context,
+        helpText: start ? 'Start time' : 'End time',
+        initialTime: current == null
+            ? TimeOfDay(hour: start ? 9 : 12, minute: 0)
+            : TimeOfDay(hour: current.$1, minute: current.$2),
+      );
+      if (t == null) return;
+      final s = formatEventTime(t.hour, t.minute);
+      onChanged(date, start ? '$s – $to' : '$from – $s');
+    }
+
+    Widget box(String value, String hint, VoidCallback onTap) => Semantics(
+      button: true,
+      label: value.isEmpty ? hint : '$hint: $value',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Ad.border),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Container(
+            height: 50,
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              value.isEmpty ? hint : value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: adText(15, color: value.isEmpty ? Ad.muted : Ad.ink),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        box(date, 'Event date', pickDate),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(child: box(from, 'Starts', () => pickTime(true))),
+            const SizedBox(width: 8),
+            Expanded(child: box(to, 'Ends', () => pickTime(false))),
+          ],
+        ),
       ],
     );
   }
@@ -1916,17 +2055,15 @@ class _EditSheetState extends State<_EditSheet> {
                         ),
                       ),
                       _label(
-                        'Date',
-                        AdBoundField(
-                          value: d.date,
-                          onChanged: (v) => admin.update((d) => d.date = v),
-                        ),
-                      ),
-                      _label(
-                        'Time',
-                        AdBoundField(
-                          value: d.time,
-                          onChanged: (v) => admin.update((d) => d.time = v),
+                        'Date & Time',
+                        EventWhenPicker(
+                          date: d.date,
+                          time: d.time,
+                          onChanged: (date, time) => admin.update(
+                            (d) => d
+                              ..date = date
+                              ..time = time,
+                          ),
                         ),
                       ),
                       _label(

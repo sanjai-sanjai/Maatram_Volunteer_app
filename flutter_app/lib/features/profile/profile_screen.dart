@@ -1,14 +1,19 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/assets.dart';
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
+import '../../core/state/maatram_state.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
 import '../../shared/widgets/additional_shared.dart';
+import '../account/account_ui.dart';
 import '../opportunities/fair_turn.dart' show TrustLadder;
+import 'edit_profile.dart';
 
 /// Port of `profile-screen.tsx` (`/profile`), styled from `src/styles/profile.css`.
 
@@ -70,7 +75,7 @@ final _confetti = List.generate(30, (i) {
   );
 });
 
-enum _Dialog { menu, notifications, edit, privacy, about }
+enum _Dialog { menu, notifications, privacy, about }
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -80,12 +85,23 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  bool _available = true;
+  bool _available = !Live.on || MockData.I.student['available'] == true;
   String _tab = 'activity';
 
-  void _toggleAvailable() {
+  Future<void> _toggleAvailable() async {
     final turningOn = !_available;
-    setState(() => _available = !_available);
+    setState(() => _available = turningOn);
+    if (Live.on) {
+      final ok = await attempt(
+        context,
+        () => Live.I.change('set_available', {'available': turningOn}),
+      );
+      if (!mounted) return;
+      if (!ok) {
+        setState(() => _available = !turningOn);
+        return;
+      }
+    }
     if (turningOn) _celebrate();
   }
 
@@ -101,12 +117,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _open(_Dialog d) {
+    if (d == _Dialog.notifications) markNotificationsRead(context);
     final title = switch (d) {
       _Dialog.menu => 'Menu',
       _Dialog.notifications => 'Notifications',
       _Dialog.privacy => 'Privacy & Security',
       _Dialog.about => 'About Maatram',
-      _Dialog.edit => 'Edit Profile',
     };
     showMaModal<void>(
       context,
@@ -156,7 +172,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               );
             }
           case _Dialog.notifications:
-            for (final note in MockData.I.mock['mockNotifications'] as List) {
+            final notes = MockData.I.mock['mockNotifications'] as List;
+            if (notes.isEmpty) body.add(para('Nothing new yet.'));
+            for (final note in notes) {
               body.add(
                 Container(
                   padding: const EdgeInsets.symmetric(vertical: 10),
@@ -185,12 +203,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               );
             }
-          case _Dialog.edit:
-            body.add(
-              para(
-                'Profile editing is managed by the Maatram team. Contact your coordinator to update your name, photo or college details.',
-              ),
-            );
           case _Dialog.privacy:
             body.add(
               para(
@@ -307,13 +319,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Rebuild when the database data is refreshed.
+    context.watch<MaatramState>();
     final s = MockData.I.student;
     final dash = MockData.I.dashboard;
     final narrow = MediaQuery.sizeOf(context).width <= 360;
     final stats = [
-      ('CalendarDays', dash['opportunities'], 'Events Participated'),
+      (
+        'CalendarDays',
+        dash[Live.on ? 'contributed' : 'opportunities'],
+        'Events Participated',
+      ),
       ('Clock3', dash['volunteerHours'], 'Volunteer Hours'),
-      ('HeartHandshake', dash['contributed'], 'Volunteering Contributed'),
+      (
+        'HeartHandshake',
+        Live.on
+            ? jsonList(Live.I.snapshot['certificates']).length
+            : dash['contributed'],
+        Live.on ? 'Thank You Notes' : 'Volunteering Contributed',
+      ),
       ('ChartNoAxesColumnIncreasing', dash['impactPoints'], 'Impact Points'),
     ];
     return MaPage(
@@ -345,7 +369,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 'Bell',
                 'Notifications',
                 () => _open(_Dialog.notifications),
-                dot: true,
+                dot: hasUnread(),
               ),
             ],
           ),
@@ -358,21 +382,55 @@ class _ProfileScreenState extends State<ProfileScreen> {
             padding: const EdgeInsets.only(top: 4),
             child: Row(
               children: [
-                Container(
-                  width: narrow ? 84 : 90,
-                  height: narrow ? 84 : 90,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: MqColors.yellow, width: 3),
-                    boxShadow: [cssShadow(0, 4, 12, rgba(217, 154, 0, 0.28))],
-                  ),
-                  child: ClipOval(
-                    child: Image.asset(
-                      a('dashboard/student-avatar-clean.jpg'),
-                      fit: BoxFit.cover,
-                      semanticLabel: 'Portrait of ${s['firstName']}',
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: narrow ? 84 : 90,
+                      height: narrow ? 84 : 90,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: MqColors.yellow, width: 3),
+                        boxShadow: [
+                          cssShadow(0, 4, 12, rgba(217, 154, 0, 0.28)),
+                        ],
+                      ),
+                      child: ClipOval(
+                        child: Image.asset(
+                          a(
+                            Live.on
+                                ? 'dashboard/avatar-generic.png'
+                                : 'dashboard/student-avatar-clean.jpg',
+                          ),
+                          fit: BoxFit.cover,
+                          semanticLabel: 'Portrait of ${s['firstName']}',
+                        ),
+                      ),
                     ),
-                  ),
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Semantics(
+                        button: true,
+                        label: 'Edit phone number and email',
+                        child: Material(
+                          color: MqColors.yellow,
+                          shape: const CircleBorder(
+                            side: BorderSide(color: Colors.white, width: 2.5),
+                          ),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => showEditProfile(context),
+                            child: const SizedBox(
+                              width: 32,
+                              height: 32,
+                              child: Center(child: Lucide('Pencil', size: 14)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -383,7 +441,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              '${s['firstName']} R',
+                              Live.on ? '${s['name']}' : '${s['firstName']} R',
                               style: _t(
                                 20,
                                 weight: FontWeight.w800,
@@ -393,7 +451,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                           const SizedBox(width: 8),
                           _pillButton(
-                            onTap: () => _open(_Dialog.edit),
+                            onTap: () => showEditProfile(context),
                             child: const Gap([
                               Lucide('Pencil', size: 12),
                               Text('Edit Profile'),
@@ -840,7 +898,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(
               children: [
                 for (final (i, (name, date, hours, photo))
-                    in _recentActivity.indexed) ...[
+                    in (Live.on
+                            ? [
+                                for (final h in jsonList(
+                                  Live.I.snapshot['history'],
+                                ).take(5))
+                                  (
+                                    '${h['event']}',
+                                    '${h['date']}',
+                                    '${h['hours']} hrs',
+                                    '${h['image']}',
+                                  ),
+                              ]
+                            : _recentActivity)
+                        .indexed) ...[
                   if (i > 0) const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -854,8 +925,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       children: [
                         ClipRRect(
                           borderRadius: BorderRadius.circular(12),
-                          child: Image.asset(
-                            asset('/src/assets/additional/$photo'),
+                          child: EventPhoto(
+                            photo.contains('/')
+                                ? photo
+                                : '/src/assets/additional/$photo',
                             width: 56,
                             height: 56,
                             fit: BoxFit.cover,
@@ -936,9 +1009,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
         if (_tab == 'achievements')
-          _rows('Achievements', 'Trophy', _achievements),
+          _rows('Achievements', 'Trophy', Live.on ? _earned() : _achievements),
         if (_tab == 'certificates')
-          _rows('Certificates', 'FileBadge2', _certificates),
+          _rows(
+            'Certificates',
+            'FileBadge2',
+            Live.on
+                ? [
+                    for (final c in jsonList(Live.I.snapshot['certificates']))
+                      ('${c['event']}', '${c['code']} · ${c['date']}'),
+                  ]
+                : _certificates,
+          ),
         _sectionTitle('Account & Preferences'),
         Semantics(
           label: 'Account and preferences',
@@ -957,7 +1039,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     'User',
                     'Personal Information',
                     'View and manage your details',
-                    _Dialog.edit,
+                    null,
                   ),
                   (
                     'Bell',
@@ -978,12 +1060,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _Dialog.about,
                   ),
                 ].indexed)
-                  _accountRow(icon, label, sub, () => _open(d), first: i == 0),
+                  _accountRow(
+                    icon,
+                    label,
+                    sub,
+                    () => d == null ? showEditProfile(context) : _open(d),
+                    first: i == 0,
+                  ),
                 _accountRow(
                   'LogOut',
                   'Logout',
                   null,
-                  () => navReplace(context, '/welcome'),
+                  () => logOut(context),
                   danger: true,
                 ),
               ],
@@ -992,6 +1080,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ],
     );
+  }
+
+  /// Badges the recorded hours and activities have earned.
+  List<(String, String)> _earned() {
+    final hours = MockData.I.dashboard['volunteerHours'] as num;
+    final done = {
+      ...(MockData.I.student['activities'] as List).cast<String>(),
+      for (final h in jsonList(Live.I.snapshot['history'])) '${h['category']}',
+    };
+    return [
+      if (hours >= 10) _achievements[0],
+      if (hours >= 50) ('50 Hours Club', 'Completed 50 hours of volunteering.'),
+      if (done.any(
+        const {'Tree Plantation', 'Beach Clean-up', 'Environment'}.contains,
+      ))
+        _achievements[1],
+      if (done.any(
+        const {
+          'Tutoring',
+          'Mentoring Juniors',
+          'Career Guidance Session',
+          'Digital Literacy Class',
+          'Library Setup',
+          'School Visits',
+          'Mock Interviews',
+        }.contains,
+      ))
+        _achievements[2],
+    ];
   }
 
   Widget _meta(String icon, String text) => Row(
@@ -1014,6 +1131,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       container: true,
       child: Column(
         children: [
+          if (items.isEmpty)
+            Text(
+              'Nothing here yet. Join an opportunity to get started.',
+              style: _t(11, color: MqColors.muted),
+            ),
           for (final (i, (name, detail)) in items.indexed) ...[
             if (i > 0) const SizedBox(height: 12),
             Container(

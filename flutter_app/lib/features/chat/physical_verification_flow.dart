@@ -6,6 +6,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/backend/auth_store.dart' show accountError;
+import '../../core/backend/live.dart';
+import '../../shared/media/geotag_proof_flow.dart' show fetchDeviceLocation;
 import '../../core/assets.dart';
 import '../../core/data/candidate.dart';
 import '../../core/routing/nav.dart';
@@ -69,6 +72,23 @@ enum _PvStep { form, review, success, submittedReport }
 /// 1. Physical Verification Form
 /// 2. Review & Submit
 /// 3. Physical Verification Submitted Successfully! (+ read-only report view)
+class VisitReport {
+  const VisitReport({
+    required this.remarks,
+    required this.details,
+    required this.photos,
+    this.voicePath,
+  });
+  final String remarks;
+
+  /// Checklist, property, address, GPS, date and recommendation.
+  final Map<String, dynamic> details;
+
+  /// Captured files, not yet uploaded.
+  final List<String> photos;
+  final String? voicePath;
+}
+
 class PhysicalVerificationFlowScreen extends StatefulWidget {
   const PhysicalVerificationFlowScreen({
     super.key,
@@ -79,7 +99,9 @@ class PhysicalVerificationFlowScreen extends StatefulWidget {
 
   final Candidate candidate;
   final String initialNotes;
-  final ValueChanged<String>? onSubmitted;
+
+  /// Saves the visit. Throws if it could not be stored.
+  final FutureOr<void> Function(VisitReport report)? onSubmitted;
 
   @override
   State<PhysicalVerificationFlowScreen> createState() =>
@@ -147,6 +169,7 @@ class _PhysicalVerificationFlowScreenState
   Timer? _playTimer;
 
   DateTime? _submittedAt;
+  bool _busy = false;
 
   Candidate get c => widget.candidate;
 
@@ -196,7 +219,11 @@ class _PhysicalVerificationFlowScreenState
       SnackBar(
         content: Text(
           msg,
-          style: mqText(size: 12.5, weight: FontWeight.w600, color: Colors.white),
+          style: mqText(
+            size: 12.5,
+            weight: FontWeight.w600,
+            color: Colors.white,
+          ),
         ),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 2),
@@ -232,10 +259,7 @@ class _PhysicalVerificationFlowScreenState
       if (_newlyBought) 'Newly bought goods',
       if (_otherChecked && _otherThingCtrl.text.trim().isNotEmpty)
         _otherThingCtrl.text.trim()
-      else if (_otherChecked &&
-          !_wellFurnished &&
-          !_bikes &&
-          !_newlyBought)
+      else if (_otherChecked && !_wellFurnished && !_bikes && !_newlyBought)
         'None specified',
     ];
     return items.isEmpty ? 'None recorded' : items.join(', ');
@@ -245,8 +269,9 @@ class _PhysicalVerificationFlowScreenState
       ? _addressCtrl.text.trim()
       : c.address;
 
-  String get _effectiveDateLabel =>
-      _formatDate(_verificationDate ?? DateTime(2026, 11, 2));
+  String get _effectiveDateLabel => _formatDate(
+    _verificationDate ?? (Live.on ? DateTime.now() : DateTime(2026, 11, 2)),
+  );
 
   String get _effectiveRemarks => _remarksCtrl.text.trim().isNotEmpty
       ? _remarksCtrl.text.trim()
@@ -322,35 +347,31 @@ class _PhysicalVerificationFlowScreenState
                     if (file != null && mounted) {
                       setState(() => _photos[index] = file.path);
                     }
-                  } catch (_) {
-                    if (mounted) {
-                      setState(
-                        () => _photos[index] =
-                            _pvSamplePhotos[index % _pvSamplePhotos.length],
-                      );
-                    }
+                  } catch (e) {
+                    if (mounted) _toast('Could not open the gallery: $e');
                   }
                 },
               ),
-              ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFDCFCE7),
-                  child: Lucide('CheckCircle2', size: 18, color: _pvGreen),
+              if (!Live.on)
+                ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Color(0xFFDCFCE7),
+                    child: Lucide('CheckCircle2', size: 18, color: _pvGreen),
+                  ),
+                  title: Text(
+                    'Fill All 6 Sample Field Photos (Demo)',
+                    style: mqText(size: 13.5, weight: FontWeight.w700),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    setState(() {
+                      for (var i = 0; i < 6; i++) {
+                        _photos[i] ??=
+                            _pvSamplePhotos[i % _pvSamplePhotos.length];
+                      }
+                    });
+                  },
                 ),
-                title: Text(
-                  'Fill All 6 Sample Field Photos (Demo)',
-                  style: mqText(size: 13.5, weight: FontWeight.w700),
-                ),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  setState(() {
-                    for (var i = 0; i < 6; i++) {
-                      _photos[i] ??=
-                          _pvSamplePhotos[i % _pvSamplePhotos.length];
-                    }
-                  });
-                },
-              ),
             ],
           ),
         ),
@@ -360,6 +381,23 @@ class _PhysicalVerificationFlowScreenState
 
   Future<void> _fetchLiveLocation() async {
     setState(() => _locating = true);
+    if (Live.on) {
+      final at = await fetchDeviceLocation();
+      if (!mounted) return;
+      setState(() {
+        _locating = false;
+        if (at == null) return;
+        _lat = at.lat;
+        _lng = at.lng;
+        if (_addressCtrl.text.trim().isEmpty) _addressCtrl.text = at.address;
+      });
+      _toast(
+        at == null
+            ? 'Your location could not be read. Allow location access and try again.'
+            : 'Live GPS pinned: ${at.lat}° N, ${at.lng}° E',
+      );
+      return;
+    }
     double lat = 11.0168;
     double lng = 76.9558;
     try {
@@ -449,7 +487,7 @@ class _PhysicalVerificationFlowScreenState
     }
     if (!mounted) return;
     setState(() {
-      if (_recordedSeconds == 0) _recordedSeconds = 180;
+      if (_recordedSeconds == 0 && !Live.on) _recordedSeconds = 180;
       _hasRecordedVoice = true;
       _voiceSaved = true;
     });
@@ -481,6 +519,18 @@ class _PhysicalVerificationFlowScreenState
   }
 
   void _goReview() {
+    if (Live.on) {
+      final missing = [
+        if (_checkedDocCount == 0) 'tick the documents you checked',
+        if (_uploadedPhotos.isEmpty) 'add at least one photo',
+        if (_lat == null) 'pin your live location',
+        if (_verificationDate == null) 'choose the visit date',
+      ];
+      if (missing.isNotEmpty) {
+        _toast('Before you continue: ${missing.join(', ')}.');
+        return;
+      }
+    }
     setState(() => _step = _PvStep.review);
     _scrollTop();
   }
@@ -503,10 +553,38 @@ class _PhysicalVerificationFlowScreenState
     }
   }
 
-  void _submitReport() {
+  Future<void> _submitReport() async {
+    if (_busy) return;
     final now = DateTime.now();
-    final remarks = _effectiveRemarks;
-    widget.onSubmitted?.call(remarks);
+    setState(() => _busy = true);
+    try {
+      await widget.onSubmitted?.call(
+        VisitReport(
+          remarks: _effectiveRemarks,
+          photos: _uploadedPhotos,
+          voicePath: _voiceSaved ? _savedAudioPath : null,
+          details: {
+            'documents': [
+              for (final (i, d) in _pvDocuments.indexed)
+                if (_docChecked[i]) d,
+            ],
+            'property': _propertyType,
+            'thingsNoticed': _thingsNoticedSummary,
+            'address': _effectiveAddress,
+            'lat': _lat,
+            'lng': _lng,
+            'visitedOn': _effectiveDateLabel,
+            'recommendation': _recommendation,
+          },
+        ),
+      );
+    } catch (e) {
+      if (mounted) _toast(accountError(e));
+      return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
     setState(() {
       _submittedAt = now;
       _step = _PvStep.success;
@@ -842,7 +920,9 @@ class _PhysicalVerificationFlowScreenState
               ),
               const SizedBox(width: 6),
               Text(
-                submittedBadge ? 'Report\nSubmitted' : 'Tele Verification\nCompleted',
+                submittedBadge
+                    ? 'Report\nSubmitted'
+                    : 'Tele Verification\nCompleted',
                 style: mqText(
                   size: 10.5,
                   weight: FontWeight.w700,
@@ -893,7 +973,12 @@ class _PhysicalVerificationFlowScreenState
                   borderRadius: BorderRadius.circular(7),
                 ),
                 child: Center(
-                  child: Lucide(icon, size: 15, color: _pvInk, strokeWidth: 2.3),
+                  child: Lucide(
+                    icon,
+                    size: 15,
+                    color: _pvInk,
+                    strokeWidth: 2.3,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -962,7 +1047,9 @@ class _PhysicalVerificationFlowScreenState
           trailing: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: _checkedDocCount > 0 ? _pvGreenBg : const Color(0xFFF3F4F6),
+              color: _checkedDocCount > 0
+                  ? _pvGreenBg
+                  : const Color(0xFFF3F4F6),
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
@@ -990,7 +1077,9 @@ class _PhysicalVerificationFlowScreenState
                   children: [
                     Expanded(
                       child: Column(
-                        children: [for (var i = 0; i < 5; i++) _docCheckItem(i)],
+                        children: [
+                          for (var i = 0; i < 5; i++) _docCheckItem(i),
+                        ],
                       ),
                     ),
                     const VerticalDivider(
@@ -1000,7 +1089,9 @@ class _PhysicalVerificationFlowScreenState
                     ),
                     Expanded(
                       child: Column(
-                        children: [for (var i = 5; i < 9; i++) _docCheckItem(i)],
+                        children: [
+                          for (var i = 5; i < 9; i++) _docCheckItem(i),
+                        ],
                       ),
                     ),
                   ],
@@ -1214,9 +1305,7 @@ class _PhysicalVerificationFlowScreenState
                           decoration: BoxDecoration(
                             color: const Color(0xFFFFFBEB),
                             borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: const Color(0xFFFDE68A),
-                            ),
+                            border: Border.all(color: const Color(0xFFFDE68A)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -1416,11 +1505,14 @@ class _PhysicalVerificationFlowScreenState
                   ),
                   Text(
                     '${_formatDuration(_recordedSeconds)} / 03:00',
-                    style: mqText(
-                      size: 12,
-                      weight: FontWeight.w700,
-                      color: _pvInk,
-                    ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                    style:
+                        mqText(
+                          size: 12,
+                          weight: FontWeight.w700,
+                          color: _pvInk,
+                        ).copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                   ),
                 ],
               ),
@@ -1543,40 +1635,37 @@ class _PhysicalVerificationFlowScreenState
     );
   }
 
-  Widget _thingCheck(
-    String label,
-    bool value,
-    ValueChanged<bool> onChanged,
-  ) => Semantics(
-    checked: value,
-    label: label.replaceAll('\n', ' '),
-    onTap: () => onChanged(!value),
-    child: InkWell(
-      onTap: () => onChanged(!value),
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _yellowCheckbox(value),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                style: mqText(
-                  size: 11.5,
-                  weight: FontWeight.w500,
-                  color: _pvInk,
-                  height: 1.3,
+  Widget _thingCheck(String label, bool value, ValueChanged<bool> onChanged) =>
+      Semantics(
+        checked: value,
+        label: label.replaceAll('\n', ' '),
+        onTap: () => onChanged(!value),
+        child: InkWell(
+          onTap: () => onChanged(!value),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _yellowCheckbox(value),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: mqText(
+                      size: 11.5,
+                      weight: FontWeight.w500,
+                      color: _pvInk,
+                      height: 1.3,
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
-    ),
-  );
+      );
 
   Widget _yellowCheckbox(bool checked) => Container(
     width: 18,
@@ -2115,11 +2204,12 @@ class _PhysicalVerificationFlowScreenState
               ),
               const SizedBox(width: 10),
               Text(
-                _formatDuration(
-                  _recordedSeconds > 0 ? _recordedSeconds : 180,
-                ),
-                style: mqText(size: 12.5, weight: FontWeight.w700, color: _pvInk)
-                    .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                _formatDuration(_recordedSeconds > 0 ? _recordedSeconds : 180),
+                style: mqText(
+                  size: 12.5,
+                  weight: FontWeight.w700,
+                  color: _pvInk,
+                ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
               ),
               const SizedBox(width: 10),
               Semantics(
@@ -2219,7 +2309,7 @@ class _PhysicalVerificationFlowScreenState
               Expanded(
                 flex: 15,
                 child: _yellowPillBtn(
-                  label: 'Submit Physical Verification',
+                  label: _busy ? 'Submitting…' : 'Submit Physical Verification',
                   trailing: const Lucide(
                     'Check',
                     size: 16,
@@ -2335,7 +2425,9 @@ class _PhysicalVerificationFlowScreenState
 
   // ================================================================ STEP 3
   Widget _buildSuccessStep() {
-    final stamp = _formatDateTime(_submittedAt ?? DateTime(2026, 11, 2, 13, 28));
+    final stamp = _formatDateTime(
+      _submittedAt ?? DateTime(2026, 11, 2, 13, 28),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2424,7 +2516,11 @@ class _PhysicalVerificationFlowScreenState
           title: 'Submission Details',
           child: Column(
             children: [
-              _detailRow('Calendar', 'Submitted On', Text(stamp, style: _rowVal())),
+              _detailRow(
+                'Calendar',
+                'Submitted On',
+                Text(stamp, style: _rowVal()),
+              ),
               _detailRow(
                 'User',
                 'Submitted By',
@@ -2557,7 +2653,10 @@ class _PhysicalVerificationFlowScreenState
           ),
         ),
         const SizedBox(width: 8),
-        Flexible(flex: 6, child: Align(alignment: Alignment.centerRight, child: value)),
+        Flexible(
+          flex: 6,
+          child: Align(alignment: Alignment.centerRight, child: value),
+        ),
       ],
     ),
   );
@@ -2675,7 +2774,10 @@ class _PvDashedBorderPainter extends CustomPainter {
       );
     for (final metric in path.computeMetrics()) {
       for (double d = 0; d < metric.length; d += 8) {
-        canvas.drawPath(metric.extractPath(d, math.min(d + 4.5, metric.length)), p);
+        canvas.drawPath(
+          metric.extractPath(d, math.min(d + 4.5, metric.length)),
+          p,
+        );
       }
     }
   }
@@ -2690,8 +2792,34 @@ class _WaveformBars extends StatelessWidget {
   final int activeCount;
 
   static const _heights = <double>[
-    0.25, 0.4, 0.7, 0.45, 0.9, 0.65, 1.0, 0.8, 0.55, 0.85, 0.95, 0.6, 0.45, 0.75,
-    0.5, 0.35, 0.65, 0.8, 0.55, 0.4, 0.7, 0.5, 0.35, 0.55, 0.4, 0.3, 0.45, 0.25,
+    0.25,
+    0.4,
+    0.7,
+    0.45,
+    0.9,
+    0.65,
+    1.0,
+    0.8,
+    0.55,
+    0.85,
+    0.95,
+    0.6,
+    0.45,
+    0.75,
+    0.5,
+    0.35,
+    0.65,
+    0.8,
+    0.55,
+    0.4,
+    0.7,
+    0.5,
+    0.35,
+    0.55,
+    0.4,
+    0.3,
+    0.45,
+    0.25,
   ];
 
   @override
@@ -2766,7 +2894,10 @@ class _ScallopPainter extends CustomPainter {
     for (var i = 0; i < lobes * 2; i++) {
       final a = (i * math.pi) / lobes;
       final r = i.isEven ? outer : inner;
-      final pt = Offset(center.dx + math.cos(a) * r, center.dy + math.sin(a) * r);
+      final pt = Offset(
+        center.dx + math.cos(a) * r,
+        center.dy + math.sin(a) * r,
+      );
       if (i == 0) {
         path.moveTo(pt.dx, pt.dy);
       } else {

@@ -1,15 +1,19 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/backend/auth_store.dart';
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/services/volunteer_sheet.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
 import '../impact/impact_screen.dart' show formatEnIn;
+import '../account/account_ui.dart';
 import 'admin_ui.dart';
 import 'volunteers_ui.dart';
 import '../../shared/widgets/motion.dart';
@@ -34,8 +38,59 @@ class _VolunteersScreenState extends State<VolunteersScreen> {
   String _q = '', _filter = 'All', _seg = 'volunteered', _toast = '';
   bool _exporting = false;
 
+  // Real accounts: one page of the student list at a time.
+  List<Json>? _rows;
+  int _total = 0, _page = 1, _asked = 0;
+  String _error = '';
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetch();
+  }
+
+  @override
+  void didUpdateWidget(covariant VolunteersScreen old) {
+    super.didUpdateWidget(old);
+    if (old.tab != widget.tab) _reload();
+  }
+
+  /// Back to page 1, after the search box has been still for a moment.
+  void _reload({bool typing = false}) {
+    if (!Live.on) return;
+    _debounce?.cancel();
+    _page = 1;
+    _debounce = Timer(Duration(milliseconds: typing ? 350 : 0), _fetch);
+  }
+
+  Future<void> _fetch() async {
+    if (!Live.on || (widget.tab != 'all' && widget.tab != 'active')) return;
+    final ask = ++_asked;
+    try {
+      final r =
+          await Live.I.call('admin_students', {
+                'query': _q,
+                'filter': widget.tab == 'active' ? 'active' : _seg,
+                'page_size': 10,
+                'skip': (_page - 1) * 10,
+                'member': _filter == 'All' ? '' : _filter,
+              })
+              as Json;
+      if (!mounted || ask != _asked) return; // a newer search is running
+      setState(() {
+        _rows = [for (final s in jsonList(r['rows'])) rosterVolunteer(s)];
+        _total = (r['total'] as num).toInt();
+        _error = '';
+      });
+    } catch (e) {
+      if (mounted && ask == _asked) setState(() => _error = accountError(e));
+    }
+  }
+
   @override
   void dispose() {
+    _debounce?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -55,7 +110,11 @@ class _VolunteersScreenState extends State<VolunteersScreen> {
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _toast = 'Could not export the sheet: $e');
+      if (mounted) {
+        setState(
+          () => _toast = 'Could not export the sheet: ${accountError(e)}',
+        );
+      }
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -80,7 +139,8 @@ class _VolunteersScreenState extends State<VolunteersScreen> {
             .where((v) => v['pending'] == true && !approved.contains(v['id']))
             .toList();
         final pendingCount =
-            (counts['verification'] as num).toInt() - approved.length;
+            (counts['verification'] as num).toInt() -
+            (Live.on ? 0 : approved.length);
         final dir = base
             .where(
               (v) => _seg == 'non'
@@ -94,9 +154,14 @@ class _VolunteersScreenState extends State<VolunteersScreen> {
           'tiers' => 'Tier Management',
           _ => null,
         };
-        final directory = tab == 'active'
+        final live = Live.on;
+        final directory = live
+            ? _rows ?? const <Json>[]
+            : tab == 'active'
             ? base.where((v) => v['volunteered'] == true).toList()
             : dir;
+        String n(String key, String demo) =>
+            live ? formatEnIn(counts[key] as num) : demo;
         final exportable = tab == 'all' || tab == 'active';
 
         return VolunteerFrame(
@@ -148,7 +213,10 @@ class _VolunteersScreenState extends State<VolunteersScreen> {
               pending: pendingCount,
               onTab: (t) {
                 _search.clear();
-                setState(() => _q = '');
+                setState(() {
+                  _q = '';
+                  _rows = null;
+                });
                 navReplace(
                   context,
                   t == 'verification'
@@ -157,7 +225,25 @@ class _VolunteersScreenState extends State<VolunteersScreen> {
                 );
               },
             ),
-            if (tab == 'verification')
+            if (tab == 'verification' && live)
+              _panel([
+                ListHead(
+                  title: 'Volunteer Verification',
+                  sub: pendingCount == 0
+                      ? 'No one is waiting for verification.'
+                      : 'Volunteers who signed up with an ID document.',
+                  badge: pendingCount,
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: VlButton(
+                    label: 'Review Sign-ups',
+                    icon: 'ShieldCheck',
+                    onTap: () => navTo(context, '/admin/signups'),
+                  ),
+                ),
+              ]),
+            if (tab == 'verification' && !live)
               _panel([
                 ListHead(
                   title: 'Volunteer Verification',
@@ -182,19 +268,34 @@ class _VolunteersScreenState extends State<VolunteersScreen> {
               _panel([
                 ListHead(
                   title: tab == 'all' ? 'All Volunteers' : 'Active Volunteers',
-                  count: tab == 'all' ? '(4,500)' : '(286)',
+                  count:
+                      '(${tab == 'all' ? n('all', '4,500') : n('active', '286')})',
                   sub: tab == 'all'
                       ? 'Complete list of students and other volunteers.'
+                      : live
+                      ? 'Students who have signed in to the app.'
                       : 'Volunteers engaged in the last 30 days.',
                 ),
                 _searchBar('Search by name, email, ID or location...'),
                 if (tab == 'all')
                   Row(
                     children: [
-                      for (final (i, (key, icon, label)) in const [
-                        ('volunteered', 'UsersRound', 'Volunteered\n(3,240)'),
-                        ('non', 'UserX', 'Non-Volunteered\n(980)'),
-                        ('top', 'Trophy', 'Top Volunteered\n(120)'),
+                      for (final (i, (key, icon, label)) in [
+                        (
+                          'volunteered',
+                          'UsersRound',
+                          'Volunteered\n(${n('volunteered', '3,240')})',
+                        ),
+                        (
+                          'non',
+                          'UserX',
+                          'Non-Volunteered\n(${n('nonVolunteered', '980')})',
+                        ),
+                        (
+                          'top',
+                          'Trophy',
+                          'Top Volunteered\n(${n('top', '120')})',
+                        ),
                       ].indexed) ...[
                         if (i > 0) const SizedBox(width: 6),
                         Expanded(child: _segBtn(key, icon, label)),
@@ -209,20 +310,38 @@ class _VolunteersScreenState extends State<VolunteersScreen> {
                         pending: false,
                         last: i == directory.length - 1,
                       ),
-                    if (directory.isEmpty)
+                    if (live && _rows == null && _error.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(30),
+                        child: Center(
+                          child: CircularProgressIndicator(color: Vl.y),
+                        ),
+                      )
+                    else if (_error.isNotEmpty) ...[
+                      _empty(_error),
+                      TextLink('Try again', onTap: _fetch),
+                    ] else if (directory.isEmpty)
                       _empty('No volunteers match your search.'),
                   ],
                 ),
                 VlPagination(
-                  total:
-                      (tab == 'all'
-                              ? (_seg == 'volunteered'
-                                    ? counts['all']
-                                    : (_seg == 'non'
-                                          ? counts['nonVolunteered']
-                                          : counts['top']))
-                              : counts['active'])
-                          as int,
+                  page: live ? _page : null,
+                  onPage: live
+                      ? (p) {
+                          setState(() => _page = p);
+                          _fetch();
+                        }
+                      : null,
+                  total: live
+                      ? _total
+                      : (tab == 'all'
+                                ? (_seg == 'volunteered'
+                                      ? counts['all']
+                                      : (_seg == 'non'
+                                            ? counts['nonVolunteered']
+                                            : counts['top']))
+                                : counts['active'])
+                            as int,
                 ),
               ]),
             if (tab == 'tiers')
@@ -235,10 +354,22 @@ class _VolunteersScreenState extends State<VolunteersScreen> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Column(
                     children: [
-                      for (final (i, (t, d, n)) in const [
-                        ('Tier 1', '40+ service hours', 120),
-                        ('Tier 2', '15–40 service hours', 860),
-                        ('Tier 3', 'Under 15 service hours', 2260),
+                      for (final (i, (t, d, n)) in [
+                        (
+                          'Tier 1',
+                          '40+ service hours',
+                          live ? counts['tier1'] as num : 120,
+                        ),
+                        (
+                          'Tier 2',
+                          '15–40 service hours',
+                          live ? counts['tier2'] as num : 860,
+                        ),
+                        (
+                          'Tier 3',
+                          'Under 15 service hours',
+                          live ? counts['tier3'] as num : 2260,
+                        ),
                       ].indexed) ...[
                         if (i > 0) const SizedBox(height: 10),
                         Container(
@@ -314,9 +445,15 @@ class _VolunteersScreenState extends State<VolunteersScreen> {
   Widget _searchBar(String placeholder) => VlSearchBar(
     controller: _search,
     placeholder: placeholder,
-    onChanged: (v) => setState(() => _q = v),
+    onChanged: (v) {
+      setState(() => _q = v);
+      _reload(typing: true);
+    },
     filter: _filter,
-    onFilter: (f) => setState(() => _filter = f),
+    onFilter: (f) {
+      setState(() => _filter = f);
+      _reload();
+    },
   );
 
   Widget _empty(String t) => Padding(
@@ -328,10 +465,15 @@ class _VolunteersScreenState extends State<VolunteersScreen> {
     ),
   );
 
+  void _pickSeg(String key) {
+    setState(() => _seg = key);
+    _reload();
+  }
+
   Widget _segBtn(String key, String icon, String label) {
     final on = _seg == key;
     return Semantics(
-      onTap: () => setState(() => _seg = key),
+      onTap: () => _pickSeg(key),
       button: true,
       selected: on,
       label: label.replaceAll('\n', ' '),
@@ -354,7 +496,7 @@ class _VolunteersScreenState extends State<VolunteersScreen> {
           type: MaterialType.transparency,
           child: InkWell(
             customBorder: const StadiumBorder(),
-            onTap: () => setState(() => _seg = key),
+            onTap: () => _pickSeg(key),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
               child: Row(
@@ -1380,9 +1522,72 @@ const _profileTabs = [
   'Documents',
 ];
 
+/// Loads one real student, then shows the same profile screen.
+class LiveVolunteerProfile extends StatefulWidget {
+  const LiveVolunteerProfile({super.key, required this.id});
+  final String id;
+
+  @override
+  State<LiveVolunteerProfile> createState() => _LiveVolunteerProfileState();
+}
+
+class _LiveVolunteerProfileState extends State<LiveVolunteerProfile> {
+  Json? _v;
+  String _error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await Live.I.call('admin_student', {'maatram_id': widget.id});
+      if (!mounted) return;
+      setState(() {
+        _v = r == null ? null : rosterVolunteer(r as Json);
+        _error = r == null ? 'This Maatram ID is not registered.' : '';
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = accountError(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_v != null) return VolunteerProfileScreen(v: _v!, onChanged: _load);
+    return VolunteerFrame(
+      children: [
+        const Row(children: [_VlBack()]),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 80),
+          child: Center(
+            child: _error.isEmpty
+                ? const CircularProgressIndicator(color: Vl.y)
+                : Column(
+                    children: [
+                      Text(
+                        _error,
+                        textAlign: TextAlign.center,
+                        style: vlText(14, color: Vl.navy),
+                      ),
+                      TextLink('Try again', onTap: _load),
+                    ],
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class VolunteerProfileScreen extends StatefulWidget {
-  const VolunteerProfileScreen({super.key, required this.v});
+  const VolunteerProfileScreen({super.key, required this.v, this.onChanged});
   final Json v;
+
+  /// Reloads the record after a real change.
+  final Future<void> Function()? onChanged;
 
   @override
   State<VolunteerProfileScreen> createState() => _VolunteerProfileScreenState();
@@ -1402,8 +1607,57 @@ class _VolunteerProfileScreenState extends State<VolunteerProfileScreen> {
     setState(() => _toast = 'Changed to $n');
   }
 
-  void _announce(Json v) =>
+  Future<void> _announce(Json v) async {
+    if (!Live.on) {
       setState(() => _toast = 'Announcement sent to ${v['name']}');
+      return;
+    }
+    if (v['signedIn'] != true) {
+      setState(
+        () => _toast =
+            '${v['name']} has not signed in to the app yet, so they cannot receive it.',
+      );
+      return;
+    }
+    final text = TextEditingController();
+    final send = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Message ${v['name']}'),
+        content: TextField(
+          controller: text,
+          autofocus: true,
+          maxLines: 4,
+          maxLength: 500,
+          decoration: const InputDecoration(
+            hintText: 'They will see this in their notifications.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Send'),
+          ),
+        ],
+      ),
+    );
+    if (send == true && mounted) {
+      final ok = await attempt(
+        context,
+        () => Live.I.call('admin_message_student', {
+          'maatram_id': _id,
+          'text': text.text,
+        }),
+      );
+      if (ok && mounted) setState(() => _toast = 'Sent to ${v['name']}');
+    }
+    // The dialog is still fading out.
+    Future.delayed(const Duration(milliseconds: 400), text.dispose);
+  }
 
   Future<void> _more(Json v) async {
     final action = await showModalBottomSheet<String>(
@@ -1426,11 +1680,12 @@ class _VolunteerProfileScreenState extends State<VolunteerProfileScreen> {
                   style: vlText(17, weight: FontWeight.w800),
                 ),
               ),
-              for (final (key, icon, label) in const [
+              for (final (key, icon, label) in [
                 ('announce', 'Send', 'Send Announcement'),
-                ('tier', 'BadgeCheck', 'Change Tier'),
+                // Real tiers follow from service hours.
+                if (!Live.on) ('tier', 'BadgeCheck', 'Change Tier'),
                 ('edit', 'Pencil', 'Edit Details'),
-                ('doc', 'Eye', 'View ID Document'),
+                if (!Live.on) ('doc', 'Eye', 'View ID Document'),
                 ('copy', 'Copy', 'Copy Volunteer ID'),
               ])
                 ListTile(
@@ -1470,8 +1725,10 @@ class _VolunteerProfileScreenState extends State<VolunteerProfileScreen> {
     final fields = [
       ('email', 'Email ID', TextInputType.emailAddress),
       ('phone', 'Mobile Number', TextInputType.phone),
-      ('location', 'Location', TextInputType.text),
-      ('availability', 'Availability', TextInputType.text),
+      if (!Live.on) ...[
+        ('location', 'Location', TextInputType.text),
+        ('availability', 'Availability', TextInputType.text),
+      ],
     ];
     final ctrls = {
       for (final f in fields)
@@ -1536,7 +1793,10 @@ class _VolunteerProfileScreenState extends State<VolunteerProfileScreen> {
                     ),
                     validator: (s) {
                       final t = (s ?? '').trim();
-                      if (t.isEmpty) return '$label is required';
+                      // Either can stay empty until it is known.
+                      if (t.isEmpty) {
+                        return Live.on ? null : '$label is required';
+                      }
                       if (key == 'email' &&
                           !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(t)) {
                         return 'Enter a valid email';
@@ -1565,7 +1825,19 @@ class _VolunteerProfileScreenState extends State<VolunteerProfileScreen> {
         ),
       ),
     );
-    if (saved == true) {
+    if (saved == true && Live.on) {
+      final args = {
+        'maatram_id': _id,
+        for (final e in ctrls.entries) e.key: e.value.text.trim(),
+      };
+      if (mounted) {
+        final ok = await attempt(context, () async {
+          await Live.I.call('admin_update_contact', args);
+          await widget.onChanged?.call();
+        });
+        if (ok && mounted) setState(() => _toast = 'Contact details saved');
+      }
+    } else if (saved == true) {
       VolunteerStore.I.saveEdits(_id, {
         for (final e in ctrls.entries) e.key: e.value.text.trim(),
       });
@@ -1663,7 +1935,11 @@ class _VolunteerProfileScreenState extends State<VolunteerProfileScreen> {
               ),
               const SizedBox(height: 12),
               facts([
-                fact('CalendarDays', 'Joined On', v['joined'] as String),
+                fact(
+                  'CalendarDays',
+                  Live.on ? 'App Joined On' : 'Joined On',
+                  v['joined'] as String,
+                ),
                 fact(
                   'UsersRound',
                   'Volunteer Type',
@@ -1672,13 +1948,32 @@ class _VolunteerProfileScreenState extends State<VolunteerProfileScreen> {
                       : 'Other Volunteer',
                 ),
               ]),
+              if (Live.on) ...[
+                const SizedBox(height: 10),
+                facts([
+                  fact(
+                    'Mail',
+                    'Email',
+                    v['email'] == '' ? 'Not added yet' : v['email'] as String,
+                  ),
+                  fact(
+                    'Phone',
+                    'Phone',
+                    v['phone'] == '' ? 'Not added yet' : v['phone'] as String,
+                  ),
+                ]),
+              ],
             ],
           ),
         ),
         'Activity History' => VlCard(child: activities()),
         'Availability' => VlCard(
           child: facts([
-            fact('CalendarDays', 'Preferred days', v['availability'] as String),
+            fact(
+              'CalendarDays',
+              Live.on ? 'Availability' : 'Preferred days',
+              v['availability'] as String,
+            ),
             fact('MapPin', 'Preferred area', v['location'] as String),
           ]),
         ),
@@ -1965,7 +2260,7 @@ class _VolunteerProfileScreenState extends State<VolunteerProfileScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    for (final t in _profileTabs)
+                    for (final t in _profileTabs.take(Live.on ? 3 : 4))
                       Semantics(
                         selected: _tab == t,
                         button: true,
@@ -2076,8 +2371,10 @@ class _VolunteerProfileScreenState extends State<VolunteerProfileScreen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: tier),
-              const SizedBox(width: 8),
+              if (!Live.on) ...[
+                Expanded(child: tier),
+                const SizedBox(width: 8),
+              ],
               Expanded(child: edit),
             ],
           ),
@@ -2088,8 +2385,10 @@ class _VolunteerProfileScreenState extends State<VolunteerProfileScreen> {
       children: [
         Expanded(flex: 135, child: send),
         const SizedBox(width: 8),
-        Expanded(flex: 100, child: tier),
-        const SizedBox(width: 8),
+        if (!Live.on) ...[
+          Expanded(flex: 100, child: tier),
+          const SizedBox(width: 8),
+        ],
         Expanded(flex: 100, child: edit),
       ],
     );

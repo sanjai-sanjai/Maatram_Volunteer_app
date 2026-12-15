@@ -146,72 +146,79 @@ void main() {
     await close(t);
   });
 
-  testWidgets('proceed to physical verification renders 3-step form, review & success cleanly', (
-    t,
-  ) async {
-    t.view.physicalSize = const Size(360 * 2, 780 * 2);
-    t.view.devicePixelRatio = 2;
-    addTearDown(t.view.reset);
+  testWidgets(
+    'proceed to physical verification renders 3-step form, review & success cleanly',
+    (t) async {
+      t.view.physicalSize = const Size(360 * 2, 780 * 2);
+      t.view.devicePixelRatio = 2;
+      addTearDown(t.view.reset);
 
-    var submittedStatus = '';
-    await t.pumpWidget(
-      MaterialApp(
-        home: PhysicalVerificationFlowScreen(
-          candidate: Candidate.initial().first,
-          onSubmitted: (notes) => submittedStatus = notes,
+      var submittedStatus = '';
+      await t.pumpWidget(
+        MaterialApp(
+          home: PhysicalVerificationFlowScreen(
+            candidate: Candidate.initial().first,
+            onSubmitted: (report) => submittedStatus = report.remarks,
+          ),
         ),
-      ),
-    );
-    await t.pump(const Duration(milliseconds: 400));
+      );
+      await t.pump(const Duration(milliseconds: 400));
 
-    // Screen 1: Physical Verification Form
-    expect(find.text('Physical Verification Form'), findsOneWidget);
-    expect(find.text('1. Have you checked all the below data?'), findsOneWidget);
-    expect(find.text('10th Original Marksheet'), findsOneWidget);
-    expect(find.textContaining('2. Property Type'), findsOneWidget);
-    expect(find.text('3. Things noticed in the house'), findsOneWidget);
-    expect(find.textContaining('4. Upload Photos'), findsOneWidget);
-    expect(find.textContaining('5. Address Verified'), findsOneWidget);
-    expect(find.textContaining('6. Verification Date'), findsOneWidget);
-    expect(find.textContaining('7. Volunteer Recommendation'), findsOneWidget);
-    expect(find.textContaining('8. Remarks'), findsOneWidget);
-    expect(find.text('9. Voice Recorder'), findsOneWidget);
+      // Screen 1: Physical Verification Form
+      expect(find.text('Physical Verification Form'), findsOneWidget);
+      expect(
+        find.text('1. Have you checked all the below data?'),
+        findsOneWidget,
+      );
+      expect(find.text('10th Original Marksheet'), findsOneWidget);
+      expect(find.textContaining('2. Property Type'), findsOneWidget);
+      expect(find.text('3. Things noticed in the house'), findsOneWidget);
+      expect(find.textContaining('4. Upload Photos'), findsOneWidget);
+      expect(find.textContaining('5. Address Verified'), findsOneWidget);
+      expect(find.textContaining('6. Verification Date'), findsOneWidget);
+      expect(
+        find.textContaining('7. Volunteer Recommendation'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('8. Remarks'), findsOneWidget);
+      expect(find.text('9. Voice Recorder'), findsOneWidget);
 
-    await t.tap(find.text('10th Original Marksheet'));
-    await t.pump();
+      await t.tap(find.text('10th Original Marksheet'));
+      await t.pump();
 
-    // Tap Review & Submit -> Screen 2
-    final reviewBtn = find.text('Review & Submit');
-    await t.ensureVisible(reviewBtn);
-    await t.pumpAndSettle();
-    await t.tap(reviewBtn);
-    await t.pumpAndSettle();
+      // Tap Review & Submit -> Screen 2
+      final reviewBtn = find.text('Review & Submit');
+      await t.ensureVisible(reviewBtn);
+      await t.pumpAndSettle();
+      await t.tap(reviewBtn);
+      await t.pumpAndSettle();
 
-    expect(find.text('Verification Summary'), findsOneWidget);
-    expect(find.text('All Details Verified ✓'), findsOneWidget);
-    expect(find.text('Ready to Submit?'), findsOneWidget);
+      expect(find.text('Verification Summary'), findsOneWidget);
+      expect(find.text('All Details Verified ✓'), findsOneWidget);
+      expect(find.text('Ready to Submit?'), findsOneWidget);
 
-    // Tap Submit Physical Verification -> Screen 3
-    final submitBtn = find.text('Submit Physical Verification');
-    await t.ensureVisible(submitBtn);
-    await t.pumpAndSettle();
-    await t.tap(submitBtn);
-    await t.pumpAndSettle();
+      // Tap Submit Physical Verification -> Screen 3
+      final submitBtn = find.text('Submit Physical Verification');
+      await t.ensureVisible(submitBtn);
+      await t.pumpAndSettle();
+      await t.tap(submitBtn);
+      await t.pumpAndSettle();
 
-    expect(find.textContaining('Submitted Successfully!'), findsOneWidget);
-    expect(find.text('Submission Details'), findsOneWidget);
-    expect(find.text('Physical Verification Completed'), findsOneWidget);
-    expect(find.text("What's Next?"), findsOneWidget);
-    expect(submittedStatus.isNotEmpty, isTrue);
+      expect(find.textContaining('Submitted Successfully!'), findsOneWidget);
+      expect(find.text('Submission Details'), findsOneWidget);
+      expect(find.text('Physical Verification Completed'), findsOneWidget);
+      expect(find.text("What's Next?"), findsOneWidget);
+      expect(submittedStatus.isNotEmpty, isTrue);
 
-    // Tap View Submitted Report -> Read-only report
-    final reportBtn = find.text('View Submitted Report');
-    await t.ensureVisible(reportBtn);
-    await t.pumpAndSettle();
-    await t.tap(reportBtn);
-    await t.pumpAndSettle();
-    expect(find.text('Submitted Verification Report'), findsOneWidget);
+      // Tap View Submitted Report -> Read-only report
+      final reportBtn = find.text('View Submitted Report');
+      await t.ensureVisible(reportBtn);
+      await t.pumpAndSettle();
+      await t.tap(reportBtn);
+      await t.pumpAndSettle();
+      expect(find.text('Submitted Verification Report'), findsOneWidget);
 
-    await close(t);
-  });
+      await close(t);
+    },
+  );
 }

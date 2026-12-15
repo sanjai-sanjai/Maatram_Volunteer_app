@@ -3,11 +3,13 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/assets.dart';
+import '../../core/backend/auth_store.dart';
 import '../../core/routing/nav.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/utils/responsive.dart';
 import '../../shared/icons/lucide.dart';
 import '../../shared/widgets/mq.dart';
+import 'reg_widgets.dart';
 
 /// Port of `routes/register.submitted.tsx`.
 class RegisterSubmittedScreen extends StatelessWidget {
@@ -195,7 +197,9 @@ class RegisterSubmittedScreen extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  "You'll be notified once your account is approved.",
+                  RegDraft.confirmEmail
+                      ? 'Next: open the link we emailed to ${RegDraft.email}, then sign in here so your ID proof can be sent.'
+                      : 'Sign in any time to see whether your account is approved.',
                   style: mqText(
                     size: vw(context, 3, 11, 14),
                     weight: FontWeight.w600,
@@ -212,8 +216,13 @@ class RegisterSubmittedScreen extends StatelessWidget {
             return Padding(
               padding: EdgeInsets.fromLTRB(m, 22, m, 6),
               child: PrimaryButton(
-                label: 'Back to Login',
-                onPressed: () => navTo(context, '/welcome'),
+                label: AuthStore.I.signedIn
+                    ? 'View My Account'
+                    : 'Go to Sign In',
+                onPressed: () => navReplace(
+                  context,
+                  AuthStore.I.signedIn ? '/account' : '/sign-in',
+                ),
               ),
             );
           },

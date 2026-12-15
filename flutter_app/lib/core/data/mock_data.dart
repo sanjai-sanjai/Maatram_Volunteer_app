@@ -4,10 +4,9 @@ import 'package:flutter/services.dart';
 
 typedef Json = Map<String, dynamic>;
 
-/// Loads the frontend mock data (exported unchanged from `src/data/*.ts`).
-///
-/// This is the app's data source, exactly as in the React app (which has no
-/// backend). Swap this class for an API-backed repository to go live.
+/// The data behind every screen. [sample] is the bundled demo shown when signed
+/// out; after sign-in `Live` (core/backend/live.dart) sets [I] to the account's
+/// real data in the same shape.
 class MockData {
   MockData._(
     this.mock,
@@ -17,7 +16,11 @@ class MockData {
     this.assigned,
   );
 
+  /// What the screens show now.
   static late MockData I;
+
+  /// The bundled demo data.
+  static late MockData sample;
 
   final Json mock;
   final Json admin;
@@ -36,8 +39,16 @@ class MockData {
       await read('volunteers-mock'),
       await read('assigned-students-mock'),
     );
-    return I;
+    return sample = I;
   }
+
+  factory MockData.of(
+    Json mock,
+    Json admin,
+    Json community,
+    Json volunteers,
+    Json assigned,
+  ) => MockData._(mock, admin, community, volunteers, assigned);
 
   /// Test helper.
   static MockData fromMaps(
@@ -46,7 +57,7 @@ class MockData {
     Json community,
     Json volunteers,
     Json assigned,
-  ) => I = MockData._(mock, admin, community, volunteers, assigned);
+  ) => sample = I = MockData._(mock, admin, community, volunteers, assigned);
 
   Json get student => mock['mockStudent'] as Json;
   Json get dashboard => mock['mockDashboard'] as Json;
@@ -119,6 +130,9 @@ class FundRequestDraft {
   String bankAccount;
   String ifsc;
   List<String> files;
+
+  /// Contents of [files] by name, needed to upload them.
+  final Map<String, Uint8List> bytes = {};
 }
 
 List<String> validateFundRequest(FundRequestDraft d) {

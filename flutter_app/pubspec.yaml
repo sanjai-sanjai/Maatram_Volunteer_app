@@ -29,6 +29,15 @@ dependencies:
   share_plus: ^13.3.1
   archive: ^4.7.1
   http: ^1.7.0
+  supabase_flutter: ^2.18.5
+  mobile_scanner: ^7.5.1
+  zxing2: ^0.2.4
+  image: ^4.13.1
+  webview_flutter: ^4.14.1
+  webview_flutter_android: ^4.14.1
+  webview_flutter_wkwebview: ^3.27.2
+  shared_preferences: ^2.5.6
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_test:
@@ -84,6 +93,18 @@ flutter:
 
   assets:
     - assets/data/
+    - assets/images/adventures/
+    - assets/game/
+    - assets/game/assets/
+    - assets/game/fonts/
+    - assets/game/packs/school_visit/
+    - assets/game/packs/school_visit/audio/
+    - assets/game/packs/school_visit/people/
+    - assets/game/packs/school_visit/slides/
+    - assets/game/packs/school_visit/tex/
+    - assets/game/packs/school_visit/ui/
+    - assets/game/packs/school_visit/voice/
+    - assets/game/packs/school_visit/world/
     - assets/public/
     - assets/public/additional/
     - assets/public/admin/

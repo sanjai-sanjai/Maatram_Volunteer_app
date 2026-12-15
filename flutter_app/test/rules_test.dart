@@ -10,12 +10,13 @@ void main() {
   setUpAll(() => MockData.load());
 
   group('Admin rules', () {
+    Json sample() => {'audienceTiers': MockData.I.admin['audienceTiers']};
     test('maps audience tiers to 300 / 1,500 / 4,500 recipients', () {
-      expect(recipientsFor(1), 300);
-      expect(recipientsFor(2), 1500);
-      expect(recipientsFor(3), 4500);
+      expect(recipientsFor(sample(), 1), 300);
+      expect(recipientsFor(sample(), 2), 1500);
+      expect(recipientsFor(sample(), 3), 4500);
     });
-    test('totals 6,300 matches', () => expect(totalMatches(), 6300));
+    test('totals 6,300 matches', () => expect(totalMatches(sample()), 6300));
     test(
       'shows 84% filled for 42 of 50',
       () => expect(fillPercent(42, 50), 84),

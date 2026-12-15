@@ -5,11 +5,13 @@ import 'dart:ui';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/utils/responsive.dart';
 import '../../shared/icons/lucide.dart';
 import 'chat_modals.dart';
+import 'live_chat.dart';
 import '../../shared/widgets/motion.dart';
 
 /// Action Centre pieces of `chat-screen.tsx`.
@@ -23,6 +25,15 @@ class ReportedIssue {
     required this.time,
   });
   final String id, category, description, priority, time;
+}
+
+/// How many things the volunteer still has to do for this event.
+int actionsDue(Json desk) {
+  final attended = desk['attendance'] != null;
+  final proof = (desk['proof'] as Json?)?['status'];
+  return (!attended && desk['attendanceOpen'] == true ? 1 : 0) +
+      (attended && (proof == null || proof == 'rejected') ? 1 : 0) +
+      (attended && desk['feedback'] == null ? 1 : 0);
 }
 
 TextStyle _t(
@@ -45,7 +56,11 @@ class ActionCentreView extends StatelessWidget {
     required this.onMarkAttendance,
     required this.onUploadProof,
     required this.reportedIssues,
+    this.desk,
   });
+
+  /// This event's records from the database; null in the demo.
+  final Json? desk;
   final VoidCallback onMarkAttendance;
   final VoidCallback onUploadProof;
   final List<ReportedIssue> reportedIssues;
@@ -76,7 +91,13 @@ class ActionCentreView extends StatelessWidget {
                         'assets/public/impact/Glossy Gold Trophy Achievement Banner.png',
                         fit: BoxFit.fill,
                       ),
-                      const Center(child: HoursCounter()),
+                      Center(
+                        child: HoursCounter(
+                          hours: desk == null
+                              ? null
+                              : (desk!['hours'] as num? ?? 0),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -111,7 +132,9 @@ class ActionCentreView extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '${4 + reportedIssues.length} new',
+                        desk == null
+                            ? '${4 + reportedIssues.length} new'
+                            : '${actionsDue(desk!)} to do',
                         style: _t(
                           12,
                           weight: FontWeight.w700,
@@ -152,113 +175,121 @@ class ActionCentreView extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
-          _ActionCard(
-            background: const Color(0xFFFFFBEB),
-            borderColor: const Color(0xFFFEF3C7),
-            onTap: onMarkAttendance,
-            icon: _cardIcon(
-              'Megaphone',
-              const Color(0xFFFEEFBB),
-              const Color(0xFFD97706),
-            ),
-            title: 'Mark Your Attendance!',
-            titleColor: const Color(0xFFD97706),
-            desc: 'Attendance for Sangamam Event is now open.',
-            link: 'Click to confirm your attendance.',
-            trailingArrow: true,
-          ),
-          const SizedBox(height: 12),
-          _ActionCard(
-            icon: Container(
-              width: 44,
-              height: 44,
-              decoration: const BoxDecoration(
-                color: Color(0xFF15803D),
-                shape: BoxShape.circle,
+          if (desk != null)
+            ..._liveCards(context, desk!)
+          else ...[
+            _ActionCard(
+              background: const Color(0xFFFFFBEB),
+              borderColor: const Color(0xFFFEF3C7),
+              onTap: onMarkAttendance,
+              icon: _cardIcon(
+                'Megaphone',
+                const Color(0xFFFEEFBB),
+                const Color(0xFFD97706),
               ),
-              child: const Center(
-                child: Lucide(
-                  'Check',
-                  size: 18,
-                  strokeWidth: 3,
-                  color: Colors.white,
+              title: 'Mark Your Attendance!',
+              titleColor: const Color(0xFFD97706),
+              desc: 'Attendance for Sangamam Event is now open.',
+              link: 'Click to confirm your attendance.',
+              trailingArrow: true,
+            ),
+            const SizedBox(height: 12),
+            _ActionCard(
+              icon: Container(
+                width: 44,
+                height: 44,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF15803D),
+                  shape: BoxShape.circle,
+                ),
+                child: const Center(
+                  child: Lucide(
+                    'Check',
+                    size: 18,
+                    strokeWidth: 3,
+                    color: Colors.white,
+                  ),
                 ),
               ),
+              title: 'Attendance Marked',
+              desc:
+                  'You have successfully marked your attendance for this event.',
+              aside: [
+                const StatusPill('Confirmed', tone: 'green', icon: 'Check'),
+                Text(
+                  'Today, 9:15 AM',
+                  style: _t(10.5, color: const Color(0xFF9CA3AF)),
+                ),
+              ],
             ),
-            title: 'Attendance Marked',
-            desc:
-                'You have successfully marked your attendance for this event.',
-            aside: [
-              const StatusPill('Confirmed', tone: 'green', icon: 'Check'),
-              Text(
-                'Today, 9:15 AM',
-                style: _t(10.5, color: const Color(0xFF9CA3AF)),
+            const SizedBox(height: 12),
+            _ActionCard(
+              onTap: () async {
+                final again = await showFundingReviewModal(context);
+                if (again == true && context.mounted) {
+                  navTo(context, '/fund-request');
+                }
+              },
+              icon: _cardIcon(
+                'Wallet',
+                const Color(0xFFEFF6FF),
+                const Color(0xFF1E40AF),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _ActionCard(
-            onTap: () async {
-              final again = await showFundingReviewModal(context);
-              if (again == true && context.mounted) {
-                navTo(context, '/fund-request');
-              }
-            },
-            icon: _cardIcon(
-              'Wallet',
-              const Color(0xFFEFF6FF),
-              const Color(0xFF1E40AF),
+              title: 'Funding Request',
+              desc: 'Your request is being reviewed by the admin.',
+              subtime: '1d ago',
+              aside: const [
+                StatusPill('Under Review', tone: 'blue', icon: 'Hourglass'),
+              ],
             ),
-            title: 'Funding Request',
-            desc: 'Your request is being reviewed by the admin.',
-            subtime: '1d ago',
-            aside: const [
-              StatusPill('Under Review', tone: 'blue', icon: 'Hourglass'),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _ActionCard(
-            onTap: () async {
-              final resubmit = await showRejectedProofModal(context);
-              if (resubmit == true) onUploadProof();
-            },
-            icon: _cardIcon(
-              'Camera',
-              const Color(0xFFFEF2F2),
-              const Color(0xFFDC2626),
+            const SizedBox(height: 12),
+            _ActionCard(
+              onTap: () async {
+                final resubmit = await showRejectedProofModal(context);
+                if (resubmit == true) onUploadProof();
+              },
+              icon: _cardIcon(
+                'Camera',
+                const Color(0xFFFEF2F2),
+                const Color(0xFFDC2626),
+              ),
+              title: 'Proof Submission',
+              desc:
+                  'Your submitted proof for Palm Seeds Plantation was rejected.',
+              subtime: 'Today, 11:30 AM · PRF-8924',
+              aside: const [
+                StatusPill('Rejected', tone: 'red', icon: 'XCircle'),
+              ],
             ),
-            title: 'Proof Submission',
-            desc:
-                'Your submitted proof for Palm Seeds Plantation was rejected.',
-            subtime: 'Today, 11:30 AM · PRF-8924',
-            aside: const [StatusPill('Rejected', tone: 'red', icon: 'XCircle')],
-          ),
-          const SizedBox(height: 12),
-          _ActionCard(
-            onTap: () => showThankNoteModal(context),
-            icon: _cardIcon(
-              'Award',
-              const Color(0xFFFEF3C7),
-              const Color(0xFFD97706),
+            const SizedBox(height: 12),
+            _ActionCard(
+              onTap: () => showThankNoteModal(context),
+              icon: _cardIcon(
+                'Award',
+                const Color(0xFFFEF3C7),
+                const Color(0xFFD97706),
+              ),
+              title: 'Thank You Note',
+              desc:
+                  'Official appreciation certificate & thank note received from Admin.',
+              subtime: 'Today, 12:45 PM · CERT-2026-0914',
+              aside: const [
+                StatusPill('Received', tone: 'green', icon: 'Check'),
+              ],
             ),
-            title: 'Thank You Note',
-            desc:
-                'Official appreciation certificate & thank note received from Admin.',
-            subtime: 'Today, 12:45 PM · CERT-2026-0914',
-            aside: const [StatusPill('Received', tone: 'green', icon: 'Check')],
-          ),
-          const SizedBox(height: 12),
-          _ActionCard(
-            icon: _cardIcon(
-              'Trophy',
-              const Color(0xFFF3E8FF),
-              const Color(0xFF6B21A8),
+            const SizedBox(height: 12),
+            _ActionCard(
+              icon: _cardIcon(
+                'Trophy',
+                const Color(0xFFF3E8FF),
+                const Color(0xFF6B21A8),
+              ),
+              title: 'Contribution Hours',
+              desc: 'Your volunteering hours have been updated.',
+              subtime: '2d ago',
+              aside: const [StatusPill('Updated', tone: 'gray', icon: 'Check')],
             ),
-            title: 'Contribution Hours',
-            desc: 'Your volunteering hours have been updated.',
-            subtime: '2d ago',
-            aside: const [StatusPill('Updated', tone: 'gray', icon: 'Check')],
-          ),
+          ],
           const SizedBox(height: 24 + 20),
           // 4. Footer
           Padding(
@@ -284,6 +315,142 @@ class ActionCentreView extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  List<Widget> _liveCards(BuildContext context, Json d) {
+    final event = d['event'] as Json;
+    final name = '${event['name']}';
+    final attendance = d['attendance'] as Json?;
+    final proof = d['proof'] as Json?;
+    final feedback = d['feedback'] as Json?;
+    final note = d['thankNote'] as Json?;
+    final hours = d['hours'] as num?;
+    const amber = Color(0xFFD97706);
+    StatusPill pill(String status) => switch (status) {
+      'approved' => const StatusPill('Approved', tone: 'green', icon: 'Check'),
+      'rejected' => const StatusPill('Rejected', tone: 'red', icon: 'XCircle'),
+      _ => const StatusPill('Under Review', tone: 'blue', icon: 'Hourglass'),
+    };
+    final cards = <Widget>[
+      if (attendance == null)
+        _ActionCard(
+          background: const Color(0xFFFFFBEB),
+          borderColor: const Color(0xFFFEF3C7),
+          onTap: onMarkAttendance,
+          icon: _cardIcon('Megaphone', const Color(0xFFFEEFBB), amber),
+          title: d['attendanceOpen'] == true
+              ? 'Mark Your Attendance!'
+              : 'Attendance',
+          titleColor: amber,
+          desc: d['attendanceOpen'] == true
+              ? 'Attendance for $name is now open.'
+              : 'Attendance opens ${d['attendanceFrom']} and needs you to be at the event.',
+          link: d['attendanceOpen'] == true
+              ? 'Click to confirm your attendance.'
+              : null,
+          trailingArrow: true,
+        )
+      else
+        _ActionCard(
+          onTap: onMarkAttendance,
+          icon: _cardIcon(
+            'Check',
+            const Color(0xFFDCFCE7),
+            const Color(0xFF15803D),
+          ),
+          title: 'Attendance Marked',
+          desc: 'You checked in ${attendance['distance']} m from the event.',
+          subtime: '${attendance['markedAt']}',
+          aside: const [StatusPill('Confirmed', tone: 'green', icon: 'Check')],
+        ),
+      if (proof != null)
+        _ActionCard(
+          onTap: () async {
+            final again = await showProofStatus(context, proof, name);
+            if (again == true) onUploadProof();
+          },
+          icon: _cardIcon(
+            'Camera',
+            const Color(0xFFFEF2F2),
+            const Color(0xFFDC2626),
+          ),
+          title: 'Proof Submission',
+          desc: proof['status'] == 'rejected'
+              ? 'Your proof was not accepted. Tap to see why and send it again.'
+              : 'Your proof for $name.',
+          subtime: '${proof['submittedAt']} · ${proof['id']}',
+          aside: [pill('${proof['status']}')],
+        )
+      else if (attendance != null)
+        _ActionCard(
+          onTap: onUploadProof,
+          icon: _cardIcon('Camera', const Color(0xFFFEEFBB), amber),
+          title: 'Upload Your Proof',
+          titleColor: amber,
+          desc: 'Add geotagged photos so your hours can be credited.',
+          trailingArrow: true,
+        ),
+      for (final f in jsonList(d['funds']))
+        _ActionCard(
+          onTap: () async {
+            final again = await showFundStatus(context, f, name);
+            if (again == true && context.mounted) {
+              navTo(context, '/fund-request?event=${event['id']}');
+            }
+          },
+          icon: _cardIcon(
+            'Wallet',
+            const Color(0xFFEFF6FF),
+            const Color(0xFF1E40AF),
+          ),
+          title: 'Funding Request · ₹${f['amount']}',
+          desc: '${f['title']}',
+          subtime: '${f['submittedAt']} · ${f['id']}',
+          aside: [pill('${f['status']}')],
+        ),
+      if (feedback != null)
+        _ActionCard(
+          icon: _cardIcon(
+            'Sparkles',
+            const Color(0xFFF3E8FF),
+            const Color(0xFF6B21A8),
+          ),
+          title: 'Your Feedback · ${feedback['rating']}/5',
+          desc: jsonList(feedback['replies']).isEmpty
+              ? 'Thank you. The team will read it.'
+              : 'Reply: ${jsonList(feedback['replies']).last['text']}',
+        ),
+      if (note != null)
+        _ActionCard(
+          onTap: () => showThankNote(context, note, name),
+          icon: _cardIcon('Award', const Color(0xFFFEF3C7), amber),
+          title: 'Thank You Note',
+          desc: 'An appreciation note from the Maatram team.',
+          subtime: '${note['time']} · ${note['code']}',
+          aside: const [StatusPill('Received', tone: 'green', icon: 'Check')],
+        ),
+      if (hours != null && hours > 0)
+        _ActionCard(
+          icon: _cardIcon(
+            'Trophy',
+            const Color(0xFFF3E8FF),
+            const Color(0xFF6B21A8),
+          ),
+          title: 'Contribution Hours',
+          desc: '$hours hours recorded for this event.',
+          aside: [
+            proof?['status'] == 'approved'
+                ? const StatusPill('Verified', tone: 'green', icon: 'Check')
+                : const StatusPill('Pending', tone: 'gray', icon: 'Hourglass'),
+          ],
+        ),
+    ];
+    return [
+      for (final (i, c) in cards.indexed) ...[
+        if (i > 0) const SizedBox(height: 12),
+        c,
+      ],
+    ];
   }
 
   static Widget _cardIcon(String icon, Color bg, Color fg) => Container(
@@ -468,7 +635,10 @@ class _ActionCard extends StatelessWidget {
 /// Live "hours contributed" counter: eases up to 12h 30m 45s over 1.2s, then
 /// ticks once per second.
 class HoursCounter extends StatefulWidget {
-  const HoursCounter({super.key});
+  const HoursCounter({super.key, this.hours});
+
+  /// Recorded hours for this event; null shows the running demo counter.
+  final num? hours;
 
   @override
   State<HoursCounter> createState() => _HoursCounterState();
@@ -476,11 +646,24 @@ class HoursCounter extends StatefulWidget {
 
 class _HoursCounterState extends State<HoursCounter>
     with SingleTickerProviderStateMixin {
-  static const _target = 12 * 3600 + 30 * 60 + 45;
+  late final int _target = widget.hours == null
+      ? 12 * 3600 + 30 * 60 + 45
+      : (widget.hours! * 3600).round();
   int _h = 0, _m = 0, _s = 0;
   late final Ticker _ticker;
   Timer? _interval;
-  int _total = _target;
+  late int _total = _target;
+
+  @override
+  void didUpdateWidget(HoursCounter old) {
+    super.didUpdateWidget(old);
+    if (widget.hours == null || widget.hours == old.hours) return;
+    final t = (widget.hours! * 3600).round();
+    _ticker.stop();
+    _h = t ~/ 3600;
+    _m = t % 3600 ~/ 60;
+    _s = t % 60;
+  }
 
   @override
   void initState() {
@@ -490,17 +673,18 @@ class _HoursCounterState extends State<HoursCounter>
       final ease = 1 - math.pow(1 - p, 3);
       setState(() {
         if (p < 1) {
-          _h = (ease * 12).floor();
-          _m = (ease * 30).floor();
-          _s = (ease * 45).floor();
+          _h = (ease * (_target ~/ 3600)).floor();
+          _m = (ease * (_target % 3600 ~/ 60)).floor();
+          _s = (ease * (_target % 60)).floor();
         } else {
-          _h = 12;
-          _m = 30;
-          _s = 45;
+          _h = _target ~/ 3600;
+          _m = _target % 3600 ~/ 60;
+          _s = _target % 60;
         }
       });
       if (p >= 1) _ticker.stop();
     })..start();
+    if (widget.hours != null) return; // recorded hours don't tick
     _interval = Timer.periodic(const Duration(seconds: 1), (_) {
       _total += 1;
       setState(() {
@@ -622,7 +806,9 @@ class ActionCentreFab extends StatelessWidget {
     required this.onUploadProof,
     required this.onReport,
     required this.onFeedback,
+    this.fundRoute = '/fund-request',
   });
+  final String fundRoute;
   final bool open;
   final ValueChanged<bool> onToggle;
   final VoidCallback onUploadProof, onReport, onFeedback;
@@ -756,7 +942,7 @@ class ActionCentreFab extends StatelessWidget {
                             'Wallet',
                             'Request Funding',
                             'Ask for financial reimbursement',
-                            () => navTo(context, '/fund-request'),
+                            () => navTo(context, fundRoute),
                           ),
                           const SizedBox(height: 8),
                           item(

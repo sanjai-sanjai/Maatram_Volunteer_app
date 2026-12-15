@@ -1,10 +1,13 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/assets.dart';
+import '../../core/backend/community_feed.dart';
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/services/guide_pdf.dart';
@@ -14,11 +17,13 @@ import '../../shared/icons/lucide.dart';
 import '../../shared/media/chat_media_capture.dart';
 import '../../shared/media/geotag_proof_flow.dart';
 import '../../shared/widgets/additional_shared.dart';
+import '../account/account_ui.dart';
 import '../community/community_screens.dart';
 import '../opportunities/opportunity_screens.dart';
 import 'action_centre.dart';
 import 'assigned_students_view.dart';
 import 'chat_modals.dart';
+import 'live_chat.dart';
 import '../../core/platform/local_media.dart';
 import '../../shared/widgets/motion.dart';
 
@@ -88,11 +93,44 @@ class _ChatScreenState extends State<ChatScreen> {
   final Map<String, String> _votes = {};
   final _scroll = ScrollController();
   Widget? _assignedBottomBar;
-  late final MaatramState _state = context.read<MaatramState>();
+  late final MaatramState _state;
+
+  /// The real conversation; null in the demo.
+  CommunityFeed? _feed;
+  int _seen = 0;
+  bool _sending = false;
+
+  String get _eventId => c['eventId'] as String;
+  Json get _event => getOpportunity(_eventId);
+
+  void _feedChanged() {
+    if (!mounted) return;
+    setState(() {});
+    final n = _feed!.messages.length;
+    if (n == _seen) return;
+    _seen = n;
+    if (_tab == 'chats') _toBottom();
+  }
+
+  void _toBottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && _scroll.hasClients) {
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    }
+  });
+
+  /// Posts to the community and shows the reason if it fails.
+  Future<bool> _post(Future<void> Function(CommunityFeed feed) action) async {
+    if (_sending) return false;
+    setState(() => _sending = true);
+    final ok = await attempt(context, () => action(_feed!));
+    if (mounted) setState(() => _sending = false);
+    return ok;
+  }
 
   @override
   void initState() {
     super.initState();
+    _state = context.read<MaatramState>();
     _text.addListener(() => setState(() {}));
     _recorder.addListener(() => setState(() {}));
     if (widget.tab == 'action') {
@@ -102,13 +140,19 @@ class _ChatScreenState extends State<ChatScreen> {
     } else {
       _tab = 'chats';
     }
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _state.resetAttendance(),
-    );
+    if (Live.on) {
+      _feed = CommunityFeed(widget.id, eventId: _eventId)
+        ..addListener(_feedChanged);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _state.resetAttendance(),
+      );
+    }
   }
 
   @override
   void dispose() {
+    _feed?.dispose();
     _state.resetAttendance();
     _recorder.dispose();
     _text.dispose();
@@ -127,45 +171,139 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       if (tab != 'assigned') _assignedBottomBar = null;
     });
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    if (_feed != null && tab == 'chats') {
+      _toBottom();
+    } else if (_scroll.hasClients) {
+      _scroll.jumpTo(0);
+    }
   }
 
   void _say(String msg) => setState(() => _notice = msg);
 
-  void _send() {
+  Future<void> _send() async {
     final t = _text.text.trim();
     if (t.isEmpty) return;
+    if (_feed != null) {
+      if (await _post((f) => f.send('text', text: t)) && mounted) {
+        _text.clear();
+      }
+      return;
+    }
     _state.send(t);
     _text.clear();
   }
 
   // ------------------------------------------------------------ actions
   Future<void> _openAttendance() async {
+    if (_feed != null && _feed!.desk == null) return; // still loading
     final toAction = await showGpsAttendanceModal(
       context,
-      eventName: _eventName,
-      initialAttended: _state.attended,
-      onConfirmed: _state.markAttendance,
+      eventName: _feed == null ? _eventName : '${_event['name']}',
+      initialAttended: _state.attended(_eventId),
+      live: _feed?.desk,
+      onConfirmed: (at) async {
+        final r = await _state.markAttendance(
+          _eventId,
+          lat: at?.lat ?? 0,
+          lng: at?.lng ?? 0,
+          accuracy: at?.accuracy ?? 0,
+        );
+        await _feed?.load();
+        return r;
+      },
     );
     if (toAction == true && mounted) setState(() => _tab = 'action');
   }
 
-  void _openProof() => showGeotagProofModal(
-    context,
-    onSubmitSuccess: (n) => _say(
-      '✅ $n geotagged photo proof(s) submitted successfully. Under review!',
-    ),
-  );
+  void _openProof() {
+    final desk = _feed?.desk;
+    if (_feed != null) {
+      if (desk == null) return; // still loading
+      if (desk['attendance'] == null) {
+        _say('Mark your attendance at the event before uploading proof.');
+        return;
+      }
+      final proof = desk['proof'] as Json?;
+      if (proof != null && proof['status'] != 'rejected') {
+        showProofStatus(context, proof, '${_event['name']}');
+        return;
+      }
+    }
+    showGeotagProofModal(
+      context,
+      target: desk == null
+          ? null
+          : ProofTarget(
+              eventName: '${_event['name']}',
+              place: '${_event['fullLocation']}',
+              photosNeeded:
+                  ((desk['proofRules'] as Json?)?['photos'] as num?)?.toInt() ??
+                  1,
+              submit: _submitProof,
+            ),
+      onSubmitSuccess: (n) => _say(
+        '✅ $n geotagged photo proof(s) submitted successfully. Under review!',
+      ),
+    );
+  }
+
+  Future<String> _submitProof(List<GeotaggedPhoto> photos) async {
+    final stored = <Json>[];
+    for (final (i, ph) in photos.indexed) {
+      stored.add({
+        'path': await Live.I.upload(
+          'proofs',
+          'proof_${i + 1}.png',
+          await readCaptured(ph.path),
+        ),
+        'lat': ph.lat,
+        'lng': ph.lng,
+        'accuracy': ph.accuracy,
+        'place': ph.locationName,
+        'takenAt': (ph.takenAt ?? DateTime.now()).toUtc().toIso8601String(),
+      });
+    }
+    final reference = await Live.I.change('submit_proof', {
+      'event_id': _eventId,
+      'photos': stored,
+    });
+    await _feed!.load();
+    return '$reference';
+  }
 
   void _openFeedback() => showFeedbackModal(
     context,
-    onSubmit: (_) =>
-        _say('Thank you! Your feedback has been sent to the coordinators.'),
+    eventName: _feed == null ? 'Palm Seeds Plantation' : '${_event['name']}',
+    onSubmit: (rating, tags, text) async {
+      if (_feed != null) {
+        await Live.I.call('submit_feedback', {
+          'event_id': _eventId,
+          'rating': rating,
+          'tags': tags,
+          'text': text,
+        });
+        await _feed!.load();
+      }
+      if (mounted) {
+        _say('Thank you! Your feedback has been sent to the coordinators.');
+      }
+    },
   );
 
   void _openReport() => showReportIssueModal(
     context,
-    onSubmit: (rep) {
+    onSubmit: (rep) async {
+      if (_feed != null) {
+        final id = await Live.I.call('report_issue', {
+          'event_id': _eventId,
+          'category': rep.category,
+          'priority': rep.priority,
+          'description': rep.description,
+        });
+        await _feed!.load();
+        if (mounted) _say('✅ Issue report $id submitted to coordinator.');
+        return '$id';
+      }
       setState(
         () => _issues.insert(
           0,
@@ -179,6 +317,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       );
       _say('✅ Issue report ${rep.id} submitted to coordinator.');
+      return null;
     },
   );
 
@@ -189,13 +328,28 @@ class _ChatScreenState extends State<ChatScreen> {
       withGeotag: true,
       eventDetails: GeotagEventDetails(
         communityName: _name,
-        eventName: 'Palm Seeds Plantation Drive',
-        address: 'Chembarambakkam Lake Bund, Chennai, Tamil Nadu',
-        lat: 13.0067,
-        lng: 80.0033,
+        eventName: _feed == null
+            ? 'Palm Seeds Plantation Drive'
+            : '${_event['name']}',
+        address: _feed == null
+            ? 'Chembarambakkam Lake Bund, Chennai, Tamil Nadu'
+            : '${_event['fullLocation']}',
+        lat: _feed == null ? 13.0067 : (_event['lat'] as num? ?? 0).toDouble(),
+        lng: _feed == null ? 80.0033 : (_event['lng'] as num? ?? 0).toDouble(),
       ),
     );
     if (shot == null || !mounted) return;
+    if (_feed != null) {
+      await _post(
+        (f) async => f.sendFile(
+          'media',
+          'photo.png',
+          await readCaptured(shot.path),
+          text: shot.caption,
+        ),
+      );
+      return;
+    }
     _state.send(
       shot.caption.isNotEmpty ? shot.caption : '📷 Live camera capture',
       kind: MessageKind.image,
@@ -224,6 +378,53 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// Picks files and posts each one with its contents.
+  Future<void> _shareReal(String accept) async {
+    final media = accept != '.pdf,.doc,.docx';
+    final ok = await attempt(context, () async {
+      final files = await pickFilesWithBytes(
+        type: switch (accept) {
+          'image/*' => FileType.image,
+          'video/*' => FileType.video,
+          _ => FileType.media,
+        },
+        extensions: media ? null : const ['pdf', 'doc', 'docx'],
+      );
+      if (files.isEmpty || !mounted) return;
+      _say('Sending ${files.length} file(s)…');
+      for (final (name, bytes) in files) {
+        await _feed!.sendFile(media ? 'media' : 'file', name, bytes);
+      }
+      if (mounted) _say('Shared with the community.');
+    });
+    if (!ok && mounted) _say('');
+  }
+
+  Future<void> _shareEventLocation() => _post(
+    (f) => f.send(
+      'location',
+      payload: {
+        'name': _event['fullLocation'],
+        'lat': _event['lat'],
+        'lng': _event['lng'],
+      },
+    ),
+  );
+
+  Future<void> _shareMyLocation() => _post((f) async {
+    final at = await fetchDeviceLocation();
+    if (at == null) {
+      throw const FormatException(
+        'Your location could not be read. Allow location access and try again.',
+      );
+    }
+    await f.send(
+      'location',
+      text: 'I am here',
+      payload: {'name': at.locationName, 'lat': at.lat, 'lng': at.lng},
+    );
+  });
+
   Future<void> _quickShare(String accept) async {
     final names = await _pickFiles(accept);
     if (names.isEmpty || !mounted) return;
@@ -239,7 +440,7 @@ class _ChatScreenState extends State<ChatScreen> {
       builder: (ctx) => _AttachmentsSheet(
         onMedia: () {
           Navigator.of(ctx).pop();
-          _openMediaPanel();
+          _feed == null ? _openMediaPanel() : _shareReal('image/*,video/*');
         },
         onProof: () {
           Navigator.of(ctx).pop();
@@ -247,9 +448,14 @@ class _ChatScreenState extends State<ChatScreen> {
         },
         onFund: () {
           Navigator.of(ctx).pop();
-          navTo(context, '/fund-request');
+          navTo(context, _fundRoute);
         },
         onLocation: () {
+          if (_feed != null) {
+            Navigator.of(ctx).pop();
+            _shareEventLocation();
+            return;
+          }
           _state.send(
             '📍 Event Location: Chembarambakkam Lake Bund · 13.0067° N, 80.0033° E',
           );
@@ -257,6 +463,11 @@ class _ChatScreenState extends State<ChatScreen> {
           _say('Event location shared to community chat');
         },
         onQuick: (type) {
+          if (_feed != null) {
+            Navigator.of(ctx).pop();
+            type == 'location' ? _shareMyLocation() : _shareReal(type);
+            return;
+          }
           if (type == 'location') {
             _state.send('📍 Event Location: Chennai · Simulated location');
             Navigator.of(ctx).pop();
@@ -270,6 +481,9 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted && _tab != 'chats') setState(() => _tab = 'chats');
     });
   }
+
+  String get _fundRoute =>
+      _feed == null ? '/fund-request' : '/fund-request?event=$_eventId';
 
   void _openMediaPanel() {
     showMaModal<void>(
@@ -285,6 +499,22 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _stopRecording() async {
     final res = await _recorder.stopRecording();
+    if (_feed != null) {
+      final path = res.audioPath;
+      if (path == null) {
+        _say('Nothing was recorded. Allow microphone access and try again.');
+        return;
+      }
+      await _post(
+        (f) async => f.sendFile(
+          'voice',
+          kIsWeb ? 'voice.webm' : 'voice.m4a',
+          await readCaptured(path),
+          extra: {'duration': res.durationStr},
+        ),
+      );
+      return;
+    }
     _state.send(
       '🎤 Voice note (${res.durationStr})',
       kind: MessageKind.voice,
@@ -322,15 +552,31 @@ class _ChatScreenState extends State<ChatScreen> {
                             ? const EdgeInsets.fromLTRB(0, 10, 0, 100)
                             : const EdgeInsets.fromLTRB(14, 12, 14, 90),
                         child: switch (_tab) {
+                          _ when _feed != null && !_feed!.loaded => _waiting(),
                           'action' => Enter(
                             dy: 6,
                             child: ActionCentreView(
                               onMarkAttendance: _openAttendance,
                               onUploadProof: _openProof,
-                              reportedIssues: _issues,
+                              desk: _feed?.desk,
+                              reportedIssues: _feed?.desk == null
+                                  ? _issues
+                                  : [
+                                      for (final i in jsonList(
+                                        _feed!.desk!['issues'],
+                                      ))
+                                        ReportedIssue(
+                                          id: '${i['id']}',
+                                          category: '${i['category']}',
+                                          description: '${i['description']}',
+                                          priority: '${i['priority']}',
+                                          time: '${i['time']}',
+                                        ),
+                                    ],
                             ),
                           ),
                           'assigned' => AssignedStudentsView(
+                            eventId: _feed == null ? null : _eventId,
                             initialStudentId: widget.student,
                             onScrollTop: () =>
                                 _scroll.hasClients ? _scroll.jumpTo(0) : null,
@@ -343,7 +589,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                   ],
                 ),
-                if (_tab == 'chats')
+                if (_tab == 'chats' && (_feed?.loaded ?? true))
                   Positioned(
                     left: 12,
                     right: 12,
@@ -357,7 +603,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     bottom: 0,
                     child: _assignedBottomBar!,
                   ),
-                if (_tab == 'action')
+                if (_tab == 'action' && (_feed?.loaded ?? true))
                   Positioned.fill(
                     child: ActionCentreFab(
                       open: _fabOpen,
@@ -365,6 +611,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       onUploadProof: _openProof,
                       onReport: _openReport,
                       onFeedback: _openFeedback,
+                      fundRoute: _fundRoute,
                     ),
                   ),
               ],
@@ -401,21 +648,29 @@ class _ChatScreenState extends State<ChatScreen> {
                 runSpacing: 6,
                 children: [
                   for (final (label, action) in <(String, VoidCallback)>[
-                    (
-                      'Reset Attendance (Demo)',
-                      () {
-                        _state.resetAttendance();
-                        _say('Attendance reset to fresh demo state!');
-                      },
-                    ),
-                    (
-                      'Mute notifications',
-                      () => _say('Chat notifications muted.'),
-                    ),
-                    (
-                      'Mark as read',
-                      () => _say('You have no unread messages.'),
-                    ),
+                    if (_feed != null) ...[
+                      ('Refresh', _feed!.load),
+                      (
+                        'Event guide',
+                        () => attempt(context, () => downloadGuide(_event)),
+                      ),
+                    ] else ...[
+                      (
+                        'Reset Attendance (Demo)',
+                        () {
+                          _state.resetAttendance();
+                          _say('Attendance reset to fresh demo state!');
+                        },
+                      ),
+                      (
+                        'Mute notifications',
+                        () => _say('Chat notifications muted.'),
+                      ),
+                      (
+                        'Mark as read',
+                        () => _say('You have no unread messages.'),
+                      ),
+                    ],
                   ])
                     MaAction(
                       background: Colors.white,
@@ -435,7 +690,8 @@ class _ChatScreenState extends State<ChatScreen> {
               padding: const EdgeInsets.only(bottom: 10),
               child: MaFeedback(_notice),
             ),
-          if (_tab == 'chats') _attendanceBanner(state),
+          if (_tab == 'chats' && (_feed == null || _feed!.desk != null))
+            _attendanceBanner(state),
         ],
       ),
     );
@@ -521,34 +777,41 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 7),
-          Semantics(
-            button: true,
-            label: 'Voice channel',
-            child: PressScale(
-              scale: 0.96,
-              child: GestureDetector(
-                onTap: () =>
-                    _say('Voice channel is ready. No live call is connected.'),
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF3C7),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: const Color(0xFFFDE68A),
-                      width: 1.5,
-                    ),
-                    boxShadow: [cssShadow(0, 2, 6, rgba(245, 158, 11, 0.15))],
+          if (_feed == null) ...[
+            const SizedBox(width: 7),
+            Semantics(
+              button: true,
+              label: 'Voice channel',
+              child: PressScale(
+                scale: 0.96,
+                child: GestureDetector(
+                  onTap: () => _say(
+                    'Voice channel is ready. No live call is connected.',
                   ),
-                  child: Center(
-                    child: SvgPicture.string(_walkieSvg, width: 27, height: 27),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFFFDE68A),
+                        width: 1.5,
+                      ),
+                      boxShadow: [cssShadow(0, 2, 6, rgba(245, 158, 11, 0.15))],
+                    ),
+                    child: Center(
+                      child: SvgPicture.string(
+                        _walkieSvg,
+                        width: 27,
+                        height: 27,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
+          ],
           const SizedBox(width: 7),
           Semantics(
             button: true,
@@ -566,6 +829,115 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
   }
+
+  int get _due => _feed == null
+      ? 3 + _issues.length
+      : _feed!.desk == null
+      ? 0
+      : actionsDue(_feed!.desk!);
+
+  /// Loading, or why the community can't be opened.
+  Widget _waiting() {
+    final error = _feed!.error;
+    if (error == null) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 120),
+        child: Center(child: CircularProgressIndicator(color: MqColors.gold)),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 80),
+      child: Column(
+        children: [
+          const Lucide('MessageSquare', size: 40, color: MqColors.gold),
+          const SizedBox(height: 12),
+          Text(
+            error,
+            textAlign: TextAlign.center,
+            style: _t(13, weight: FontWeight.w600, height: 1.4),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              MaAction(
+                background: Colors.white,
+                onTap: _feed!.load,
+                child: const Text('Try again'),
+              ),
+              const SizedBox(width: 10),
+              MaAction(
+                background: MqColors.yellow,
+                onTap: () => navTo(context, '/opportunities/$_eventId'),
+                child: const Text('View the event'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _liveTimeline() {
+    final children = <Widget>[];
+    String? day;
+    for (final m in _feed!.messages) {
+      if (m['date'] != day) {
+        day = '${m['date']}';
+        children.add(_dayChip(day));
+      }
+      final body = LiveMessageBody(
+        m,
+        onVote: (o) => attempt(context, () => _feed!.vote('${m['id']}', o)),
+      );
+      children.add(
+        m['mine'] == true
+            ? _Outgoing(time: '${m['time']}', child: body)
+            : _Incoming(
+                sender: '${m['sender']}',
+                role: m['role'] == 'Admin' ? 'Admin' : null,
+                avatar: '${m['avatar']}',
+                time: '${m['time']}',
+                child: body,
+              ),
+      );
+    }
+    if (children.isEmpty) {
+      children.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 60),
+          child: Text(
+            'No messages yet. Say hello to your team! 👋',
+            textAlign: TextAlign.center,
+            style: _t(12, color: MqColors.muted),
+          ),
+        ),
+      );
+    }
+    return CustomPaint(
+      painter: _DiagonalStripes(),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
+    );
+  }
+
+  Widget _dayChip(String text) => Center(
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 15),
+      padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: MqShadows.xs,
+      ),
+      child: Text(text, style: _t(10)),
+    ),
+  );
 
   Widget _tabs() {
     final three = isPV;
@@ -644,30 +1016,35 @@ class _ChatScreenState extends State<ChatScreen> {
             'action',
             'LayoutGrid',
             'Action Centre',
-            badge: Container(
-              width: s,
-              height: s,
-              decoration: const BoxDecoration(
-                color: Color(0xFFEF4444),
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: Text(
-                  '${3 + _issues.length}',
-                  style: _t(
-                    three ? 10 : 11,
-                    weight: FontWeight.w700,
-                    color: Colors.white,
-                    height: 1,
+            badge: _due == 0
+                ? null
+                : Container(
+                    width: s,
+                    height: s,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEF4444),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: Text(
+                        '$_due',
+                        style: _t(
+                          three ? 10 : 11,
+                          weight: FontWeight.w700,
+                          color: Colors.white,
+                          height: 1,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
           ),
         ],
       ),
     );
   }
+
+  bool get _opensLater =>
+      _feed != null && _feed!.desk?['attendanceOpen'] != true;
 
   Widget _attendanceBanner(MaatramState state) => Semantics(
     button: true,
@@ -706,8 +1083,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    state.attended
+                    state.attended(_eventId)
                         ? 'Attendance Confirmed ✓'
+                        : _opensLater
+                        ? 'Attendance'
                         : 'Mark Your Attendance!',
                     style: _t(
                       13.5,
@@ -718,8 +1097,10 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    state.attended
+                    state.attended(_eventId)
                         ? 'You have successfully marked GPS attendance for this event.'
+                        : _opensLater
+                        ? 'Opens ${_feed!.desk!['attendanceFrom']} at the event location.'
                         : 'Attendance for $_eventName Event is now open.',
                     style: _t(
                       11.5,
@@ -730,8 +1111,10 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    state.attended
+                    state.attended(_eventId)
                         ? 'View verified GPS coordinates'
+                        : _opensLater
+                        ? 'See the location and radius'
                         : 'Click to confirm your attendance.',
                     style: _t(
                       11.5,
@@ -758,19 +1141,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   // ------------------------------------------------------------ timeline
   Widget _timeline(MaatramState state) {
+    if (_feed != null) return _liveTimeline();
     final children = <Widget>[
-      Center(
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 15),
-          padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 4),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: MqShadows.xs,
-          ),
-          child: Text('Today', style: _t(10)),
-        ),
-      ),
+      _dayChip('Today'),
       if (isPV) ..._pvMessages() else ..._palmMessages(),
       for (final m in state.messages)
         _Outgoing(time: 'Now', child: _messageBody(m)),
@@ -1216,7 +1589,11 @@ class _ChatScreenState extends State<ChatScreen> {
           child: PressScale(
             scale: 0.95,
             child: GestureDetector(
-              onTap: hasText ? _send : _recorder.startRecording,
+              onTap: _sending
+                  ? null
+                  : hasText
+                  ? _send
+                  : _recorder.startRecording,
               child: Container(
                 width: 48,
                 height: 48,
@@ -1302,8 +1679,8 @@ class _Incoming extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ClipOval(
-          child: Image.asset(
-            maPhoto(avatar),
+          child: EventPhoto(
+            avatar,
             width: 29,
             height: 29,
             fit: BoxFit.cover,
@@ -1442,8 +1819,10 @@ class _AttendanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<MaatramState>();
+    final attended = context.watch<MaatramState>().attendedEvents.isNotEmpty;
     final m = MockData.I.attendanceMock;
+    final marked =
+        (m['markedCount'] as num? ?? 28).toInt() + (attended ? 1 : 0);
     final within = isWithinAttendanceRadius(
       m['distanceMeters'] as num,
       m['allowedRadiusMeters'] as num,
@@ -1662,18 +2041,18 @@ class _AttendanceCard extends StatelessWidget {
           MaPrimary(
             minHeight: 44,
             fontSize: 13,
-            onTap: state.attended || !within ? null : onMark,
+            onTap: attended || !within ? null : onMark,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Lucide(
-                  state.attended ? 'Check' : 'ShieldCheck',
+                  attended ? 'Check' : 'ShieldCheck',
                   size: 17,
                   color: MqColors.ink,
                 ),
                 const SizedBox(width: 8),
-                Text(state.attended ? 'Attendance Marked' : 'Mark Attendance'),
+                Text(attended ? 'Attendance Marked' : 'Mark Attendance'),
               ],
             ),
           ),
@@ -1687,14 +2066,11 @@ class _AttendanceCard extends StatelessWidget {
                 style: _t(10, weight: FontWeight.w700, color: MqColors.navy),
               ),
               const Spacer(),
-              Text(
-                '${state.markedCount} / 42 Marked',
-                style: _t(10, color: MqColors.navy),
-              ),
+              Text('$marked / 42 Marked', style: _t(10, color: MqColors.navy)),
             ],
           ),
           const SizedBox(height: 6),
-          MaProgress(value: state.markedCount, max: 42, height: 8),
+          MaProgress(value: marked, max: 42, height: 8),
         ],
       ),
     );

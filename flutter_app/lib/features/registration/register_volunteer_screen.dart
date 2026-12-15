@@ -1,14 +1,15 @@
-import 'dart:async';
-
-import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/backend/auth_store.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/utils/responsive.dart';
 import '../../shared/icons/lucide.dart';
+import '../../shared/media/chat_media_capture.dart' show VoiceRecorder;
 import '../../shared/widgets/mq.dart';
+import '../account/account_ui.dart';
 import 'reg_widgets.dart';
 
 /// Port of `routes/register.volunteer.tsx`.
@@ -21,8 +22,6 @@ class RegisterVolunteerScreen extends StatefulWidget {
 }
 
 class _RegisterVolunteerScreenState extends State<RegisterVolunteerScreen> {
-  static const _defaultText =
-      'Passionate about empowering underprivileged students through education and mentorship.';
   static const _statuses = [
     ('Student', 'GraduationCap'),
     ('Employee', 'Briefcase'),
@@ -36,58 +35,143 @@ class _RegisterVolunteerScreenState extends State<RegisterVolunteerScreen> {
   ];
 
   String _status = 'Student';
-  String _location = 'Chennai';
+  String _location = '';
   String _availability = 'Weekdays';
-  String _file = 'Aadhaar_Card_Proof.pdf';
   String _mode = 'type';
-  final _text = TextEditingController(text: _defaultText);
-  bool _rec = false;
-  int _secs = 0;
-  Timer? _timer;
+  final _text = TextEditingController();
+  final _recorder = VoiceRecorder();
+  UploadFile? _idProof;
+  UploadFile? _voice;
+  int _voiceSecs = 0;
+  bool _busy = false;
+  String? _error;
+
+  static const _maxVoiceSecs = 60;
+
+  @override
+  void initState() {
+    super.initState();
+    _recorder.addListener(_onRecorder);
+  }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _recorder.removeListener(_onRecorder);
+    _recorder.dispose();
     _text.dispose();
     super.dispose();
   }
 
-  void _toggleRec() {
-    setState(() => _rec = !_rec);
-    _timer?.cancel();
-    if (_rec) {
-      _timer = Timer.periodic(
-        const Duration(seconds: 1),
-        (_) => setState(() => _secs++),
+  void _onRecorder() {
+    if (!mounted) return;
+    setState(() {});
+    if (_recorder.isRecording && _recorder.seconds >= _maxVoiceSecs) {
+      _toggleRec();
+    }
+  }
+
+  Future<void> _toggleRec() async {
+    if (!_recorder.isRecording) {
+      setState(() => _error = null);
+      await _recorder.startRecording();
+      // Without a microphone the recorder only simulates, which must not be
+      // sent as a real answer.
+      if (_recorder.hasPermission != true) {
+        await _recorder.cancelRecording();
+        if (mounted) {
+          setState(
+            () => _error =
+                'Microphone access is needed to record. You can type your response instead.',
+          );
+        }
+      }
+      return;
+    }
+    try {
+      final r = await _recorder.stopRecording();
+      final path = r.audioPath;
+      if (path == null) throw const FormatException('Nothing was recorded.');
+      final bytes = await XFile(path).readAsBytes();
+      // Browsers without AAC record WebM, which starts with these bytes.
+      final webm = bytes.length > 1 && bytes[0] == 0x1A && bytes[1] == 0x45;
+      final file = UploadFile(webm ? 'voice.webm' : 'voice.m4a', bytes);
+      if (file.problem != null) throw FormatException(file.problem!);
+      if (!mounted) return;
+      setState(() {
+        _voice = file;
+        _voiceSecs = r.totalSeconds;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(
+        () => _error = e is FormatException
+            ? e.message
+            : 'The voice note could not be saved: $e',
       );
     }
   }
 
   Future<void> _pickFile() async {
     try {
-      final r = await FilePicker.pickFile(
-        type: FileType.custom,
-        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
-      );
-      setState(() => _file = r?.name ?? '');
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Could not open files: $e')));
+      final f = await pickIdProof();
+      if (f != null && mounted) {
+        setState(() {
+          _idProof = f;
+          _error = null;
+        });
       }
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) showMessage(context, 'Could not open files: $e');
     }
   }
 
-  void _submit() {
-    RegDraft.status = _status.isEmpty ? 'Student' : _status;
-    RegDraft.location = _location.isEmpty ? 'Chennai' : _location;
-    RegDraft.availability = _availability.isEmpty ? 'Weekdays' : _availability;
-    RegDraft.file = _file.isEmpty ? 'Aadhaar_Card_Proof.pdf' : _file;
-    RegDraft.response = _mode == 'type'
-        ? (_text.text.trim().isEmpty ? _defaultText : _text.text.trim())
-        : 'Voice note recorded (0:45)';
-    navTo(context, '/register/submitted');
+  Future<void> _submit() async {
+    final typed = _mode == 'type';
+    final email = RegDraft.email, password = RegDraft.password;
+    final error = email == null || password == null
+        ? 'Please go back and complete Basic Details first.'
+        : _recorder.isRecording
+        ? 'Stop the recording first.'
+        : _location.isEmpty
+        ? 'Choose your location.'
+        : _idProof == null
+        ? 'Upload your ID proof.'
+        : typed && _text.text.trim().isEmpty
+        ? 'Tell us why you want to volunteer.'
+        : !typed && _voice == null
+        ? 'Record your voice note, or type your response.'
+        : null;
+    setState(() => _error = error);
+    if (error != null) return;
+    setState(() => _busy = true);
+    try {
+      final result = await AuthStore.I.signUp(
+        email: email!,
+        password: password!,
+        details: {
+          'full_name': RegDraft.name ?? '',
+          'phone': RegDraft.mobile ?? '',
+          'working_status': _status,
+          'location': _location,
+          'availability': _availability,
+          'motivation': typed ? _text.text.trim() : '',
+        },
+        files: {
+          'id_doc_path': _idProof!,
+          'photo_path': ?RegDraft.photo,
+          if (!typed) 'voice_path': _voice!,
+        },
+      );
+      RegDraft.password = null;
+      RegDraft.confirmEmail = result == SignUpResult.confirmEmail;
+      if (mounted) navReplace(context, '/register/submitted');
+    } catch (e) {
+      if (mounted) setState(() => _error = accountError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Widget _label(String t, {double bottom = 3}) => Padding(
@@ -316,7 +400,7 @@ class _RegisterVolunteerScreenState extends State<RegisterVolunteerScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      _file.isNotEmpty
+                                      _idProof != null
                                           ? 'ID Card Selected'
                                           : 'Upload ID Card',
                                       style: mqText(
@@ -326,8 +410,8 @@ class _RegisterVolunteerScreenState extends State<RegisterVolunteerScreen> {
                                       ),
                                     ),
                                     Text(
-                                      _file.isNotEmpty
-                                          ? _file
+                                      _idProof != null
+                                          ? _idProof!.name
                                           : 'PDF / JPG / PNG (Max 10 MB)',
                                       style: mqText(
                                         size: 9,
@@ -412,12 +496,26 @@ class _RegisterVolunteerScreenState extends State<RegisterVolunteerScreen> {
                       ],
                     )
                   else
-                    _VoiceBox(rec: _rec, secs: _secs, onToggle: _toggleRec),
+                    _VoiceBox(
+                      rec: _recorder.isRecording,
+                      secs: _recorder.isRecording
+                          ? _recorder.seconds
+                          : _voiceSecs,
+                      onToggle: _toggleRec,
+                    ),
                 ],
               ),
             ),
             const SizedBox(height: 16),
-            PrimaryButton(label: 'Create Account', onPressed: _submit),
+            if (_error != null) ...[
+              FormError(_error!),
+              const SizedBox(height: 12),
+            ],
+            PrimaryButton(
+              label: _busy ? 'Creating your account…' : 'Create Account',
+              showArrow: !_busy,
+              onPressed: _busy ? null : _submit,
+            ),
           ],
         ),
       ],
@@ -517,7 +615,7 @@ class _VoiceBoxState extends State<_VoiceBox>
                 ),
               ),
               Text(
-                '0:${widget.secs.toString().padLeft(2, '0')} / 1:00',
+                '${widget.secs ~/ 60}:${(widget.secs % 60).toString().padLeft(2, '0')} / 1:00',
                 style: mqText(size: 13, color: const Color(0xFF3A3F4B)),
               ),
             ],

@@ -9,6 +9,13 @@ void navTo(BuildContext context, String path) => context.push(path);
 /// screen such as the splash video).
 void navReplace(BuildContext context, String path) => context.go(path);
 
+/// The address of a login step for [maatramId]. [sent] marks that the code is
+/// already on its way to the email on file.
+String loginStep(String path, String maatramId, {bool sent = false}) => Uri(
+  path: path,
+  queryParameters: {'id': maatramId, if (sent) 'sent': '1'},
+).toString();
+
 /// React `BackButton`: explicit target if given, otherwise `history.back()`.
 void navBack(BuildContext context, [String? to]) {
   if (to != null) {

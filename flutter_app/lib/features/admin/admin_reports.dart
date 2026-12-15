@@ -1,6 +1,7 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/services/report_pdf.dart';
 import '../../core/theme/tokens.dart';
@@ -220,8 +221,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
           AdCard(
             padding: const EdgeInsets.fromLTRB(12, 16, 12, 10),
             child: Semantics(
-              label:
-                  'Volunteer contribution trend from July to November, rising from 680 to 1,250',
+              label: () {
+                final s = jsonList(a['contributionSeries']);
+                return 'Volunteer hours from ${s.first['label']} to ${s.last['label']}: ${s.map((x) => '${x['label']} ${x['value']}').join(', ')}';
+              }(),
               image: true,
               child: AspectRatio(
                 aspectRatio: 560 / 266,
@@ -920,7 +923,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ),
                   const SizedBox(width: 10),
                   Container(
-                    constraints: const BoxConstraints(maxWidth: 110),
+                    constraints: const BoxConstraints(maxWidth: 124),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 7,
@@ -964,6 +967,37 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ),
         ],
       ),
+    );
+  }
+
+  /// This month in words, from the real numbers.
+  Widget _liveInsight(TextSpan Function(String) s) {
+    final a = MockData.I.admin;
+    final counts = MockData.I.volunteers['volunteerCounts'] as Json;
+    final hours = [
+      for (final m in jsonList(a['contributionSeries'])) m['value'] as num,
+    ];
+    final now = hours.last, before = hours[hours.length - 2];
+    final trend = before == 0
+        ? '${formatEnIn(now)} hours were recorded'
+        : '${formatEnIn(now)} hours were recorded (${now >= before ? 'up' : 'down'} ${((now - before).abs() / before * 100).round()}%)';
+    return Text.rich(
+      TextSpan(
+        children: [
+          const TextSpan(text: 'This month, '),
+          s(trend),
+          const TextSpan(text: ' and '),
+          s('${(a['monthlyEvents'] as List).last} events'),
+          const TextSpan(text: ' were completed. '),
+          s('₹${formatEnIn((a['monthlyFunded'] as List).last as num)}'),
+          const TextSpan(text: ' was approved for expenses. So far '),
+          s(
+            '${formatEnIn(counts['volunteered'] as num)} of ${formatEnIn(counts['all'] as num)} people',
+          ),
+          const TextSpan(text: ' have volunteered.'),
+        ],
+      ),
+      style: adText(13.5, color: Ad.subtext, height: 1.55),
     );
   }
 
@@ -1042,27 +1076,31 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 const SizedBox(height: 8),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 44 * 7.0),
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        const TextSpan(text: 'Volunteer participation '),
-                        s('increased by 18%'),
-                        const TextSpan(
-                          text: ' compared to last month. A total of ',
+                  child: Live.on
+                      ? _liveInsight(s)
+                      : Text.rich(
+                          TextSpan(
+                            children: [
+                              const TextSpan(text: 'Volunteer participation '),
+                              s('increased by 18%'),
+                              const TextSpan(
+                                text: ' compared to last month. A total of ',
+                              ),
+                              s('42 events'),
+                              const TextSpan(
+                                text: ' were completed, engaging ',
+                              ),
+                              s('4,500 volunteers'),
+                              const TextSpan(text: '. '),
+                              s('₹5,600'),
+                              const TextSpan(
+                                text:
+                                    ' was funded to support volunteer contributions.',
+                              ),
+                            ],
+                          ),
+                          style: adText(13.5, color: Ad.subtext, height: 1.55),
                         ),
-                        s('42 events'),
-                        const TextSpan(text: ' were completed, engaging '),
-                        s('4,500 volunteers'),
-                        const TextSpan(text: '. '),
-                        s('₹5,600'),
-                        const TextSpan(
-                          text:
-                              ' was funded to support volunteer contributions.',
-                        ),
-                      ],
-                    ),
-                    style: adText(13.5, color: Ad.subtext, height: 1.55),
-                  ),
                 ),
               ],
             ),
@@ -1114,7 +1152,8 @@ class _ChartPainter extends CustomPainter {
       tp.paint(canvas, Offset(dx, at.dy - tp.height * 0.78));
     }
 
-    for (final v in [0, 250, 500, 750, 1000, 1250]) {
+    for (var i = 0; i <= 5; i++) {
+      final v = (max * i / 5).round();
       final y = t + (b - t) * (1 - v / max);
       canvas.drawLine(
         Offset(l, y),

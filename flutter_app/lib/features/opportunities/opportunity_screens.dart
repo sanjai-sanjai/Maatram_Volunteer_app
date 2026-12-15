@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/assets.dart';
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/services/guide_pdf.dart';
@@ -15,13 +16,17 @@ import '../../core/state/maatram_state.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
 import '../../shared/widgets/additional_shared.dart';
+import '../account/account_ui.dart';
 import 'fair_turn.dart';
 
 /// Port of `opportunity-screens.tsx`.
 
 Json getOpportunity(String id) {
   final all = MockData.I.additionalOpportunities;
-  return all.firstWhere((op) => op['id'] == id, orElse: () => all.first);
+  return all.firstWhere(
+    (op) => op['id'] == id,
+    orElse: () => Live.on || all.isEmpty ? missingOpportunity : all.first,
+  );
 }
 
 const _guideIcons = [
@@ -95,8 +100,8 @@ class OpportunityCard extends StatelessWidget {
                             children: [
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(12),
-                                child: Image.asset(
-                                  maPhoto(op['photo'] as String),
+                                child: EventPhoto(
+                                  op['photo'] as String,
                                   fit: BoxFit.cover,
                                   semanticLabel: op['name'] as String,
                                 ),
@@ -161,28 +166,61 @@ class OpportunityCard extends StatelessWidget {
                               time: op['time'] as String,
                             ),
                             SizedBox(height: first ? 5 : 4),
-                            Text.rich(
-                              TextSpan(
-                                children: [
-                                  const WidgetSpan(
-                                    alignment: PlaceholderAlignment.middle,
-                                    child: Lucide(
-                                      'Users',
-                                      size: 16,
-                                      color: MqColors.ink,
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text.rich(
+                                    TextSpan(
+                                      children: [
+                                        const WidgetSpan(
+                                          alignment:
+                                              PlaceholderAlignment.middle,
+                                          child: Lucide(
+                                            'Users',
+                                            size: 16,
+                                            color: MqColors.ink,
+                                          ),
+                                        ),
+                                        const WidgetSpan(
+                                          child: SizedBox(width: 3),
+                                        ),
+                                        TextSpan(
+                                          text: '$count / $capacity',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const TextSpan(
+                                          text: ' Volunteers Joined',
+                                        ),
+                                      ],
+                                    ),
+                                    style: mqText(size: 8, color: MqColors.ink),
+                                  ),
+                                ),
+                                // Beside the count, so it never covers a long place or time.
+                                if (!trending)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: MqColors.yellowPale,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Text(
+                                      count >= capacity
+                                          ? 'Full · Waitlist open'
+                                          : '${capacity - count} Slots Left',
+                                      style: mqText(
+                                        size: 8,
+                                        weight: FontWeight.w700,
+                                        color: MqColors.ink,
+                                      ),
                                     ),
                                   ),
-                                  const WidgetSpan(child: SizedBox(width: 3)),
-                                  TextSpan(
-                                    text: '$count / $capacity',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const TextSpan(text: ' Volunteers Joined'),
-                                ],
-                              ),
-                              style: mqText(size: 8, color: MqColors.ink),
+                              ],
                             ),
                             SizedBox(height: first ? 5 : 4),
                             MaProgress(value: count, max: capacity),
@@ -257,28 +295,6 @@ class OpportunityCard extends StatelessWidget {
               );
             },
           ),
-          if (!trending)
-            Positioned(
-              right: 10 - 7,
-              top: 30 - 7,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                decoration: BoxDecoration(
-                  color: MqColors.yellowPale,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  count >= capacity
-                      ? 'Full · Waitlist open'
-                      : '${capacity - count} Slots Left',
-                  style: mqText(
-                    size: 8,
-                    weight: FontWeight.w700,
-                    color: MqColors.ink,
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -313,6 +329,7 @@ class _OpportunitiesScreenState extends State<OpportunitiesScreen> {
     final shown = MockData.I.additionalOpportunities
         .where(
           (op) =>
+              op['status'] != 'Completed' &&
               (_category == 'All' || op['category'] == _category) &&
               (_city == 'All locations' || op['location'] == _city) &&
               '${op['name']} ${op['location']}'.toLowerCase().contains(
@@ -389,7 +406,14 @@ class _OpportunitiesScreenState extends State<OpportunitiesScreen> {
                 const SizedBox(height: 6),
                 MaSelect(
                   value: _city,
-                  options: const ['All locations', 'Chennai', 'Coimbatore'],
+                  options: [
+                    'All locations',
+                    ...{
+                      for (final op in MockData.I.additionalOpportunities)
+                        if (op['status'] != 'Completed')
+                          op['location'] as String,
+                    },
+                  ],
                   onChanged: (v) => setState(() => _city = v),
                 ),
               ],
@@ -533,9 +557,9 @@ class _DetailsScreenState extends State<DetailsScreen> {
     final joined = context.watch<MaatramState>().joined.contains(id);
     final capacity = (op['capacity'] as num).toInt();
     final baseJoined = (op['joined'] as num).toInt();
-    final isFull = baseJoined >= capacity;
+    final isFull = capacity > 0 && baseJoined >= capacity;
     final time = (op['time'] as String).split(' – ');
-    final guide = MockData.I.eventGuide;
+    final guide = guideOf(op);
 
     Widget metric(String icon, String value, String sub, bool last) => Expanded(
       child: Container(
@@ -600,8 +624,10 @@ class _DetailsScreenState extends State<DetailsScreen> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(
-                  maPhoto(id == 'palm-seeds' ? 'hero' : op['photo'] as String),
+                EventPhoto(
+                  id == 'palm-seeds' && !Live.on
+                      ? 'hero'
+                      : op['photo'] as String,
                   fit: BoxFit.cover,
                   semanticLabel: op['name'] as String,
                 ),
@@ -664,7 +690,9 @@ class _DetailsScreenState extends State<DetailsScreen> {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 6),
                         child: Text(
-                          'A tree plantation drive aimed at planting palm seeds across designated areas to restore green cover, combat climate change and create a cleaner, healthier environment for our future generations. This initiative encourages student participation in hands-on environmental action, fostering a sense of responsibility towards nature and a sustainable tomorrow.',
+                          Live.on
+                              ? op['description'] as String
+                              : 'A tree plantation drive aimed at planting palm seeds across designated areas to restore green cover, combat climate change and create a cleaner, healthier environment for our future generations. This initiative encourages student participation in hands-on environmental action, fostering a sense of responsibility towards nature and a sustainable tomorrow.',
                           style: mqText(
                             size: 9,
                             height: 1.3,
@@ -676,20 +704,21 @@ class _DetailsScreenState extends State<DetailsScreen> {
                     const SizedBox(width: 7),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: Image.asset(
-                        maPhoto('palm-team'),
+                      child: EventPhoto(
+                        Live.on ? op['photo'] as String : 'palm-team',
                         width: c.maxWidth * 0.27,
                         height: 75,
                         fit: BoxFit.cover,
-                        semanticLabel: 'Palm sapling',
+                        semanticLabel: op['name'] as String,
                       ),
                     ),
                   ],
                 ),
                 MaAction(
                   onTap: () => setState(
-                    () => _feedback =
-                        'Every seed planted contributes to biodiversity and a greener community.',
+                    () => _feedback = Live.on
+                        ? guide.first['text'] as String
+                        : 'Every seed planted contributes to biodiversity and a greener community.',
                   ),
                   fontSize: 10,
                   minHeight: 18,
@@ -850,7 +879,9 @@ class _DetailsScreenState extends State<DetailsScreen> {
                         ),
                       ),
                       Text(
-                        'Be a part of this green mission.',
+                        Live.on
+                            ? 'Join in and make a difference.'
+                            : 'Be a part of this green mission.',
                         style: mqText(size: 8, color: MqColors.ink),
                       ),
                     ],
@@ -1013,10 +1044,23 @@ class _DetailsScreenState extends State<DetailsScreen> {
   }
 
   void _openRegistration(BuildContext context, Json op) {
+    if (Live.on) {
+      final s = context.read<MaatramState>();
+      if (s.joined.contains(op['id'])) {
+        navTo(context, '/community/${op['id']}');
+        return;
+      }
+      if (op['status'] != 'Upcoming') {
+        setState(() => _feedback = 'Registration has closed for this event.');
+        return;
+      }
+    }
     showRegistrationModal(context, op);
   }
 
   void _openNotInterested(BuildContext context, Json op) {
+    final leaving =
+        Live.on && context.read<MaatramState>().joined.contains(op['id']);
     showMaModal(
       context,
       title: 'Not interested confirmation',
@@ -1050,14 +1094,19 @@ class _DetailsScreenState extends State<DetailsScreen> {
               child: Text.rich(
                 TextSpan(
                   children: [
-                    const TextSpan(text: 'You are about to mark '),
+                    TextSpan(
+                      text: leaving
+                          ? 'You are about to give up your place at '
+                          : 'You are about to mark ',
+                    ),
                     TextSpan(
                       text: op['name'] as String,
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                    const TextSpan(
-                      text:
-                          ' as not interested. You can still come back and contribute later.',
+                    TextSpan(
+                      text: leaving
+                          ? '. It goes to the next volunteer in line.'
+                          : ' as not interested. You can still come back and contribute later.',
                     ),
                   ],
                 ),
@@ -1079,8 +1128,18 @@ class _DetailsScreenState extends State<DetailsScreen> {
                 Expanded(
                   child: MaPrimary(
                     minHeight: 40,
-                    onTap: () {
+                    onTap: () async {
                       Navigator.of(ctx).pop();
+                      if (leaving) {
+                        final ok = await attempt(
+                          context,
+                          () => context.read<MaatramState>().cancel(
+                            op['id'] as String,
+                          ),
+                        );
+                        if (!ok || !context.mounted) return;
+                        showMessage(context, 'Your registration is cancelled.');
+                      }
                       navTo(context, '/opportunities');
                     },
                     child: const Text("Yes, I'm Sure"),
@@ -1210,6 +1269,7 @@ class _RegistrationBody extends StatefulWidget {
 
 class _RegistrationBodyState extends State<_RegistrationBody> {
   final _checks = [true, true, true, true];
+  bool _busy = false;
 
   @override
   Widget build(BuildContext context) {
@@ -1237,8 +1297,8 @@ class _RegistrationBodyState extends State<_RegistrationBody> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: Image.asset(
-                      maPhoto(op['photo'] as String),
+                    child: EventPhoto(
+                      op['photo'] as String,
                       width: c.maxWidth * 0.31,
                       height: 82,
                       fit: BoxFit.cover,
@@ -1337,10 +1397,20 @@ class _RegistrationBodyState extends State<_RegistrationBody> {
         ),
         const SizedBox(height: 10),
         MaPrimary(
-          onTap: () {
-            context.read<MaatramState>().register(op['id'] as String);
-            Navigator.of(context).pop(true);
-          },
+          onTap: _busy
+              ? null
+              : () async {
+                  setState(() => _busy = true);
+                  final ok = await attempt(
+                    context,
+                    () => context.read<MaatramState>().register(
+                      op['id'] as String,
+                    ),
+                  );
+                  if (!context.mounted) return;
+                  setState(() => _busy = false);
+                  if (ok) Navigator.of(context).pop(true);
+                },
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -1349,7 +1419,7 @@ class _RegistrationBodyState extends State<_RegistrationBody> {
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('Yes, Register Me'),
+                  Text(_busy ? 'Registering…' : 'Yes, Register Me'),
                   Text(
                     'Join the opportunity',
                     style: mqText(
@@ -1677,7 +1747,7 @@ class _RegistrationCelebrationState extends State<_RegistrationCelebration>
                                                             ),
                                                             TextSpan(
                                                               text:
-                                                                  'Sanjai R · ${s['maatramId']}',
+                                                                  '${Live.on ? s['name'] : 'Sanjai R'} · ${s['maatramId']}',
                                                               style: const TextStyle(
                                                                 fontWeight:
                                                                     FontWeight
@@ -1811,7 +1881,9 @@ class _RegistrationCelebrationState extends State<_RegistrationCelebration>
                                           ),
                                           onTap: () {
                                             _close();
-                                            final cid = op['id'] == 'palm-seeds'
+                                            final cid = Live.on
+                                                ? op['id']
+                                                : op['id'] == 'palm-seeds'
                                                 ? 'palm-plantation'
                                                 : 'physical-verification';
                                             navTo(
@@ -1976,7 +2048,7 @@ class _GuideScreenState extends State<GuideScreen> {
   @override
   Widget build(BuildContext context) {
     final op = getOpportunity(widget.id);
-    final guide = MockData.I.eventGuide;
+    final guide = guideOf(op);
     final txt = mqText(size: 10, height: 1.35, color: MqColors.ink);
     return MaPage(
       children: [
@@ -2017,8 +2089,8 @@ class _GuideScreenState extends State<GuideScreen> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(9),
-                    child: Image.asset(
-                      maPhoto(op['photo'] as String),
+                    child: EventPhoto(
+                      op['photo'] as String,
                       width: c.maxWidth * 0.35,
                       height: 98,
                       fit: BoxFit.cover,
@@ -2230,6 +2302,11 @@ class _GuideScreenState extends State<GuideScreen> {
       );
     }
     if (title == 'Contact Details') {
+      // "Name · Role", then a phone number and an email when there are any.
+      final lines = text.split('\n');
+      final who = lines.first.split(' · ');
+      final phone = lines.where((l) => RegExp(r'^\+?[\d ]{8,}$').hasMatch(l));
+      final mail = lines.where((l) => l.contains('@'));
       return IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2249,17 +2326,18 @@ class _GuideScreenState extends State<GuideScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            'Mr. Aravind K',
+                            who.first,
                             style: mqText(
                               size: 10,
                               weight: FontWeight.w700,
                               color: MqColors.ink,
                             ),
                           ),
-                          Text(
-                            'Event Coordinator',
-                            style: mqText(size: 9, color: MqColors.ink),
-                          ),
+                          if (who.length > 1)
+                            Text(
+                              who[1],
+                              style: mqText(size: 9, color: MqColors.ink),
+                            ),
                         ],
                       ),
                     ),
@@ -2272,17 +2350,21 @@ class _GuideScreenState extends State<GuideScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _link(
-                    'Phone',
-                    '+91 98765 43210',
-                    Uri.parse('tel:+919876543210'),
-                  ),
-                  const SizedBox(height: 5),
-                  _link(
-                    'Mail',
-                    'aravind@maatram.org',
-                    Uri.parse('mailto:aravind@maatram.org'),
-                  ),
+                  if (phone.isEmpty && mail.isEmpty)
+                    Text(
+                      'Ask in the event community chat.',
+                      style: mqText(size: 10, color: MqColors.ink),
+                    ),
+                  for (final p in phone)
+                    _link(
+                      'Phone',
+                      p,
+                      Uri.parse('tel:${p.replaceAll(' ', '')}'),
+                    ),
+                  if (phone.isNotEmpty && mail.isNotEmpty)
+                    const SizedBox(height: 5),
+                  for (final m in mail)
+                    _link('Mail', m, Uri.parse('mailto:$m')),
                 ],
               ),
             ),

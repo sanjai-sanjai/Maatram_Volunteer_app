@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 
+import '../backend/live.dart';
 import '../data/mock_data.dart';
 
 /// Port of `src/lib/guide-pdf.ts` (jsPDF) using the low-level `pdf` API with
@@ -187,7 +188,7 @@ class GuidePdf {
     }
     y += ch * 2 + 13;
 
-    final guide = MockData.I.eventGuide;
+    final guide = guideOf(op);
     for (var i = 0; i < guide.length; i++) {
       final gd = guide[i];
       ensure(22);

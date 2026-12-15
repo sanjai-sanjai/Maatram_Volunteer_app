@@ -35,11 +35,10 @@ class _AdminFeedbackReviewState extends State<AdminFeedbackReview> {
     super.dispose();
   }
 
-  void _send(AdminCommunityState st, String id) {
+  Future<void> _send(AdminCommunityState st, String id) async {
     final c = _ctrl(id);
     if (c.text.trim().isEmpty) return;
-    st.replyFeedback(id, c.text);
-    c.clear();
+    if (await st.replyFeedback(id, c.text) && mounted) c.clear();
   }
 
   @override
@@ -50,7 +49,7 @@ class _AdminFeedbackReviewState extends State<AdminFeedbackReview> {
     final avg = total > 0
         ? (list.fold<num>(0, (s, f) => s + (f['rating'] as num)) / total)
               .toStringAsFixed(1)
-        : '5.0';
+        : (st.live ? '—' : '5.0');
     final shown = switch (_cat) {
       'Suggestions' => list.where(_isSuggestion).toList(),
       'Issues' => list.where(_isIssue).toList(),
@@ -145,7 +144,36 @@ class _AdminFeedbackReviewState extends State<AdminFeedbackReview> {
             ),
           ),
         ),
-        if (shown.isEmpty)
+        if (_cat == 'All' || _cat == 'Issues')
+          for (final i in st.issuesList)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: adcRedSoft,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${i['category']} · ${i['priority']} priority',
+                    style: adcText(13, weight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${i['description']}',
+                    style: adcText(12.5, height: 1.4),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${i['id']} • ${i['studentName']} • ${i['time']}',
+                    style: adcText(11, color: adcGray6),
+                  ),
+                ],
+              ),
+            ),
+        if (shown.isEmpty && (_cat != 'Issues' || st.issuesList.isEmpty))
           adcEmpty('No feedback in $_cat', '', icon: 'MessageSquare'),
         for (final item in shown) ...[
           _card(st, item),

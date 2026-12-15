@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/assets.dart';
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/state/maatram_state.dart';
@@ -18,7 +19,9 @@ class VerifiedScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = MockData.I.student;
     final role = context.read<SessionStore>().get('maatram-role') ?? 'student';
-    final category = role == 'alumni' ? 'Alumni' : s['category'] as String;
+    final category = role == 'alumni' && !Live.on
+        ? 'Alumni'
+        : s['category'] as String;
     final pinfoFs = vw(context, 2.6, 9.5, 12);
 
     Widget pinfo(String icon, Widget text) => Padding(
@@ -120,7 +123,11 @@ class VerifiedScreen extends StatelessWidget {
                       child: AspectRatio(
                         aspectRatio: 300 / 348,
                         child: Image.asset(
-                          a('photos/student-portrait.jpg'),
+                          a(
+                            Live.on
+                                ? 'dashboard/avatar-generic.png'
+                                : 'photos/student-portrait.jpg',
+                          ),
                           fit: BoxFit.cover,
                           semanticLabel: s['name'] as String,
                         ),
@@ -188,10 +195,14 @@ class VerifiedScreen extends StatelessWidget {
                         ),
                         pinfo('GraduationCap', Text(category)),
                         pinfo('Landmark', Text(s['college'] as String)),
-                        pinfo(
-                          'BookOpen',
-                          Text('${s['department']}\n(${s['academicPeriod']})'),
-                        ),
+                        if ('${s['department']}'.isNotEmpty)
+                          pinfo(
+                            'BookOpen',
+                            Text(
+                              '${s['department']}'
+                              '${'${s['academicPeriod']}'.isEmpty ? '' : '\n(${s['academicPeriod']})'}',
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -217,7 +228,14 @@ class VerifiedScreen extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _TripleCell(icon: 'CalendarDays', value: s['year'] as String),
+                if ('${s['year']}'.isNotEmpty)
+                  _TripleCell(icon: 'CalendarDays', value: s['year'] as String)
+                else
+                  _TripleCell(
+                    icon: 'Clock3',
+                    label: 'Volunteer Hours',
+                    value: '${MockData.I.dashboard['volunteerHours']}',
+                  ),
                 const VerticalDivider(
                   width: 1,
                   thickness: 1,

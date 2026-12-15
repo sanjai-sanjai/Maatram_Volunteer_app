@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "status": "draft",
+  "statusNote": "Wording comes from the project brief. It still has to be confirmed by Maatram Foundation against the official pages listed in 'sources' before public release.",
+  "sources": ["https://www.maatramfoundation.com/", "https://www.maatramfoundation.com/admission/", "https://www.maatramfoundation.com/faq/", "https://admissions.maatramfoundation.com/"],
+  "slides": [
+    { "id": 1, "layout": "hero", "title": "Your Dreams Matter", "ta": "உங்கள் கனவுகளுக்கு எல்லைகள் இல்லை.", "image": "s01", "voice": ["s1.1", "s1.2"], "confirm": false },
+    { "id": 2, "layout": "photo", "title": "What is Maatram Foundation?", "text": "Connecting deserving students with higher education opportunities.", "points": ["Students", "Educational institutions", "A supportive community"], "icons": ["cap", "school", "heart"], "image": "s02", "voice": ["s2.1", "s2.2"], "confirm": true },
+    { "id": 3, "layout": "path", "title": "Education Creates Opportunity", "points": ["School", "College", "Future career"], "icons": ["school", "cap", "bag"], "image": "s03", "voice": ["s3.1", "s3.2"], "confirm": false },
+    { "id": 4, "layout": "photo", "title": "How Maatram Helps", "points": ["College partnerships", "Mentorship", "Technical and soft skills", "Career preparation"], "icons": ["school", "people", "gear", "bag"], "image": "s04", "voice": ["s4.1", "s4.2"], "confirm": true },
+    { "id": 5, "layout": "photo", "title": "Who Can Apply?", "points": ["A real interest in studying", "A need for financial support", "Determination to keep going"], "icons": ["book", "heart", "star"], "note": "Always check the current official eligibility criteria.", "image": "s05", "voice": ["s5.1", "s5.2"], "confirm": true },
+    { "id": 6, "layout": "photo", "title": "Explore Your Path", "points": ["Know your interests", "Know your strengths", "Check your eligibility", "Ask teachers and mentors"], "icons": ["heart", "star", "check", "people"], "note": "The pictures are examples. Available courses can change.", "image": "s06", "voice": ["s6.1", "s6.2", "s6.3"], "confirm": false },
+    { "id": 7, "layout": "steps", "title": "Your Application Journey", "points": ["Application", "Review", "Verification", "Interview", "Selection"], "icons": ["book", "eye", "check", "people", "star"], "note": "Give true information. Applying does not guarantee admission.", "voice": ["s7.1", "s7.2", "s7.3"], "confirm": true },
+    { "id": 8, "layout": "nofee", "title": "No Fees or Donations", "text": "Maatram does not collect fees or donations from students for admission or training.", "note": "If anyone asks for money in Maatram's name, verify with the official Maatram team.", "voice": ["s8.1", "s8.2", "s8.3"], "confirm": true },
+    { "id": 9, "layout": "photo", "title": "Beyond College Admission", "points": ["Keep learning", "Communication skills", "Technical skills", "Confidence and mentors"], "icons": ["book", "people", "gear", "star"], "image": "s09", "voice": ["s9.1", "s9.2", "s9.3", "s9.4"], "confirm": true },
+    { "id": 10, "layout": "hero", "title": "Believe in Yourself", "ta": "உங்களால் முடியும்.", "links": ["www.maatramfoundation.com", "admissions.maatramfoundation.com"], "image": "s10", "voice": ["s10.1", "s10.2", "s10.3", "s10.4"], "confirm": true }
+  ]
+}

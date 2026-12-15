@@ -26,6 +26,46 @@ const Map<String, String> maPhotos = {
 
 String maPhoto(String key) => maPhotos[key] ?? maPhotos['planting']!;
 
+/// An event picture: a sample key (`planting`), a bundled asset
+/// (`/assets/...`) or the address of one an admin uploaded.
+class EventPhoto extends StatelessWidget {
+  const EventPhoto(
+    this.source, {
+    super.key,
+    this.width,
+    this.height,
+    this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
+    this.semanticLabel,
+  });
+  final String source;
+  final double? width, height;
+  final BoxFit fit;
+  final Alignment alignment;
+  final String? semanticLabel;
+
+  static ImageProvider provider(String source) => source.startsWith('http')
+      ? NetworkImage(source)
+      : AssetImage(source.startsWith('/') ? asset(source) : maPhoto(source));
+
+  @override
+  Widget build(BuildContext context) => Image(
+    image: provider(source),
+    width: width,
+    height: height,
+    fit: fit,
+    alignment: alignment,
+    semanticLabel: semanticLabel,
+    errorBuilder: (_, _, _) => Image.asset(
+      maPhoto('planting'),
+      width: width,
+      height: height,
+      fit: fit,
+      semanticLabel: semanticLabel,
+    ),
+  );
+}
+
 /// `.ma-action` (ghost pill button).
 class MaAction extends StatelessWidget {
   const MaAction({

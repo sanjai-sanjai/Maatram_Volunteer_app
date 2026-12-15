@@ -74,8 +74,7 @@ class _AdminProofVerificationState extends State<AdminProofVerification> {
       ),
     );
     if (reason == null) return false;
-    st.rejectProof(p['id'] as String, reason);
-    return true;
+    return st.rejectProof(p['id'] as String, reason);
   }
 
   Future<void> _audit(AdminCommunityState st, Json p) => showAdcModal<void>(
@@ -85,9 +84,9 @@ class _AdminProofVerificationState extends State<AdminProofVerification> {
     builder: (ctx) => _AuditBody(
       proof: p,
       community: st.selectedCommunity,
-      onApprove: () {
-        st.approveProof(p['id'] as String);
-        Navigator.of(ctx).pop();
+      onApprove: () async {
+        final done = await st.approveProof(p['id'] as String);
+        if (done && ctx.mounted) Navigator.of(ctx).pop();
       },
       onReject: () async {
         final done = await _reject(st, p);
@@ -325,7 +324,9 @@ class _AdminProofVerificationState extends State<AdminProofVerification> {
                     text:
                         (p['studentNotes'] as String?) ??
                         (p['activityNote'] as String?) ??
-                        'Field planting completed',
+                        (st.live
+                            ? 'No note added'
+                            : 'Field planting completed'),
                   ),
                 ],
               ),

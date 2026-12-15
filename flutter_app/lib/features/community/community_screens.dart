@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/assets.dart';
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/services/guide_pdf.dart';
@@ -9,6 +10,7 @@ import '../../core/state/maatram_state.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
 import '../../shared/widgets/additional_shared.dart';
+import '../../core/backend/auth_store.dart' show accountError;
 import '../opportunities/opportunity_screens.dart';
 
 /// Port of `community-screens.tsx`.
@@ -17,6 +19,17 @@ Json getCommunity(String id) {
   final all = MockData.I.additionalCommunities;
   for (final c in all) {
     if (c['id'] == id) return c;
+  }
+  if (Live.on) {
+    return {
+      'id': id,
+      'name': 'Community not available',
+      'category': '',
+      'members': 0,
+      'active': '',
+      'photo': 'planting',
+      'eventId': id,
+    };
   }
   final low = id.toLowerCase();
   if (low == 'physical-verification' ||
@@ -61,6 +74,8 @@ class _CommunitiesScreenState extends State<CommunitiesScreen>
   Widget build(BuildContext context) {
     final joined = context.watch<MaatramState>().joined;
     final narrow = MediaQuery.sizeOf(context).width <= 370;
+    final me = MockData.I.student;
+    final name = Live.on ? me['name'] as String : 'Sanjai R';
     final list = MockData.I.additionalCommunities
         .where(
           (c) => (c['name'] as String).toLowerCase().contains(
@@ -127,12 +142,16 @@ class _CommunitiesScreenState extends State<CommunitiesScreen>
             children: [
               ClipOval(
                 child: Image.asset(
-                  a('dashboard/student-avatar.jpg'),
+                  a(
+                    Live.on
+                        ? 'dashboard/avatar-generic.png'
+                        : 'dashboard/student-avatar.jpg',
+                  ),
                   width: 84,
                   height: 84,
                   fit: BoxFit.cover,
                   alignment: const Alignment(0, -0.6),
-                  semanticLabel: 'Sanjai R',
+                  semanticLabel: name,
                 ),
               ),
               const SizedBox(width: 14),
@@ -141,7 +160,7 @@ class _CommunitiesScreenState extends State<CommunitiesScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Sanjai R',
+                      name,
                       style: mqText(
                         size: 18,
                         weight: FontWeight.w800,
@@ -152,7 +171,9 @@ class _CommunitiesScreenState extends State<CommunitiesScreen>
                     Padding(
                       padding: const EdgeInsets.only(top: 3, bottom: 10),
                       child: Text(
-                        'Maatram Student · 3rd Year, Mechatronics',
+                        Live.on
+                            ? '${me['category']} · ${me['college']}'
+                            : 'Maatram Student · 3rd Year, Mechatronics',
                         style: mqText(size: 10, color: MqColors.ink),
                       ),
                     ),
@@ -161,12 +182,26 @@ class _CommunitiesScreenState extends State<CommunitiesScreen>
                       children: [
                         stat(
                           'Users',
-                          '${4 + joined.length}',
+                          '${(Live.on ? 0 : 4) + joined.length}',
                           'Communities\nJoined',
                           false,
                         ),
-                        stat('CalendarDays', '7', 'Events\nContributed', false),
-                        stat('Sprout', '16 hrs', 'Total\nService', true),
+                        stat(
+                          'CalendarDays',
+                          Live.on
+                              ? '${MockData.I.dashboard['contributed']}'
+                              : '7',
+                          'Events\nContributed',
+                          false,
+                        ),
+                        stat(
+                          'Sprout',
+                          Live.on
+                              ? '${MockData.I.dashboard['volunteerHours']} hrs'
+                              : '16 hrs',
+                          'Total\nService',
+                          true,
+                        ),
                       ],
                     ),
                   ],
@@ -241,8 +276,8 @@ class _CommunityCard extends StatelessWidget {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(11),
-                    child: Image.asset(
-                      maPhoto(c['photo'] as String),
+                    child: EventPhoto(
+                      c['photo'] as String,
                       width: (box.maxWidth - 20 - 26) * 0.26,
                       height: 69,
                       fit: BoxFit.cover,
@@ -349,6 +384,30 @@ class _CommunityScreenState extends State<CommunityScreen>
   String _tab = 'Overview';
   bool _menu = false;
   String _notice = '';
+  List<(String, String, String)> _members = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    if (Live.on) _loadMembers();
+  }
+
+  Future<void> _loadMembers() async {
+    try {
+      final rows = await Live.I.call('community_members', {
+        'community_id': widget.id,
+      });
+      if (!mounted) return;
+      setState(
+        () => _members = [
+          for (final m in jsonList(rows))
+            ('${m['name']}${m['me'] == true ? ' (You)' : ''}', m['role'], ''),
+        ],
+      );
+    } catch (e) {
+      if (mounted) setState(() => _notice = accountError(e));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -356,6 +415,26 @@ class _CommunityScreenState extends State<CommunityScreen>
     final state = context.watch<MaatramState>();
     final members = (c['members'] as num).toInt();
     final eventId = c['eventId'] as String;
+    final op = getOpportunity(eventId);
+    final starts = DateTime.tryParse('${op['startsAt']}')?.toLocal();
+    final (month, day, weekday) = starts == null
+        ? ('NOV', '02', 'SAT')
+        : (
+            const [
+              'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', //
+              'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
+            ][starts.month - 1],
+            '${starts.day}'.padLeft(2, '0'),
+            const [
+              'MON',
+              'TUE',
+              'WED',
+              'THU',
+              'FRI',
+              'SAT',
+              'SUN',
+            ][starts.weekday - 1],
+          );
     final mq = MediaQuery.of(context);
     final narrow = mq.size.width <= 370;
     final tight = mq.size.width <= 360;
@@ -370,10 +449,8 @@ class _CommunityScreenState extends State<CommunityScreen>
           left: 0,
           right: 0,
           height: 165,
-          child: Image.asset(
-            maPhoto(
-              c['id'] == 'palm-plantation' ? 'cover' : c['photo'] as String,
-            ),
+          child: EventPhoto(
+            c['id'] == 'palm-plantation' ? 'cover' : c['photo'] as String,
             fit: BoxFit.cover,
             semanticLabel: c['name'] as String,
           ),
@@ -462,7 +539,7 @@ class _CommunityScreenState extends State<CommunityScreen>
                   const Lucide('Users', size: 22, color: MqColors.ink),
                   const SizedBox(width: 8),
                   Text(
-                    '${members + (state.joined.contains(eventId) ? 1 : 0)} Members ',
+                    '${members + (!Live.on && state.joined.contains(eventId) ? 1 : 0)} Members ',
                     style: mqText(size: 10, color: MqColors.ink),
                   ),
                   const SizedBox(width: 8 + 15),
@@ -472,7 +549,7 @@ class _CommunityScreenState extends State<CommunityScreen>
                       border: Border(left: BorderSide(color: MqColors.divider)),
                     ),
                     child: Text(
-                      '● Active Today',
+                      Live.on ? '● ${c['active']}' : '● Active Today',
                       style: mqText(size: 9, color: MqColors.successDark),
                     ),
                   ),
@@ -576,7 +653,7 @@ class _CommunityScreenState extends State<CommunityScreen>
                       child: Column(
                         children: [
                           Text(
-                            'NOV',
+                            month,
                             style: mqText(
                               size: 8,
                               height: 1,
@@ -584,7 +661,7 @@ class _CommunityScreenState extends State<CommunityScreen>
                             ),
                           ),
                           Text(
-                            '02',
+                            day,
                             style: mqText(
                               size: 24,
                               weight: FontWeight.w700,
@@ -593,7 +670,7 @@ class _CommunityScreenState extends State<CommunityScreen>
                             ),
                           ),
                           Text(
-                            'SAT',
+                            weekday,
                             style: mqText(
                               size: 8,
                               height: 1,
@@ -609,7 +686,9 @@ class _CommunityScreenState extends State<CommunityScreen>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            c['id'] == 'palm-plantation'
+                            Live.on
+                                ? op['name'] as String
+                                : c['id'] == 'palm-plantation'
                                 ? 'Palm Seeds Plantation'
                                 : (c['name'] as String).replaceFirst(
                                     ' Team',
@@ -623,9 +702,17 @@ class _CommunityScreenState extends State<CommunityScreen>
                             ),
                           ),
                           const SizedBox(height: 5),
-                          _iconLine('MapPin', 'Chennai'),
+                          _iconLine(
+                            'MapPin',
+                            Live.on ? op['location'] as String : 'Chennai',
+                          ),
                           const SizedBox(height: 5),
-                          _iconLine('CalendarDays', '9:00 AM – 12:00 PM'),
+                          _iconLine(
+                            'CalendarDays',
+                            Live.on
+                                ? op['time'] as String
+                                : '9:00 AM – 12:00 PM',
+                          ),
                         ],
                       ),
                     ),
@@ -642,16 +729,17 @@ class _CommunityScreenState extends State<CommunityScreen>
               return _infoSection(
                 icon: 'Target',
                 title: 'Event Overview',
-                text:
-                    'A plantation drive to increase green cover by planting native palm seeds, with student volunteers, awareness activities, and care planning.',
+                text: Live.on
+                    ? op['description'] as String
+                    : 'A plantation drive to increase green cover by planting native palm seeds, with student volunteers, awareness activities, and care planning.',
                 trailing: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: Image.asset(
-                    maPhoto('planting'),
+                  child: EventPhoto(
+                    Live.on ? c['photo'] as String : 'planting',
                     width: box.maxWidth * 0.28,
                     height: 58,
                     fit: BoxFit.cover,
-                    semanticLabel: 'Plantation volunteers',
+                    semanticLabel: c['name'] as String,
                   ),
                 ),
               );
@@ -714,18 +802,21 @@ class _CommunityScreenState extends State<CommunityScreen>
             title: 'What to Bring',
             sub: 'Essential checklist for the event day',
             body: _grid(tight, [
-              for (final t in const [
-                'Water bottle (Reusable)',
-                'Cap / Hat',
-                'Comfortable shoes',
-                'Gloves (If available)',
-              ])
+              for (final t
+                  in Live.on
+                      ? (guideOf(op)[2]['text'] as String).split('\n')
+                      : const [
+                          'Water bottle (Reusable)',
+                          'Cap / Hat',
+                          'Comfortable shoes',
+                          'Gloves (If available)',
+                        ])
                 _bringItem(t),
             ]),
           ),
         ),
-        pad(_aboutCommunity()),
-        pad(_additionalInfo(members)),
+        pad(_aboutCommunity(op)),
+        pad(_additionalInfo(members, op)),
       ],
       if (_tab == 'Members')
         pad(
@@ -736,11 +827,19 @@ class _CommunityScreenState extends State<CommunityScreen>
                 title: 'Community Members',
                 subtitle: '$members volunteers working together',
               ),
-              for (final (name, role, photo) in const [
-                ('Aravind K', 'Coordinator', 'coordinator'),
-                ('Kaviya S', 'Volunteer', 'kaviya'),
-                ('Sanjai R', 'Student', ''),
-              ])
+              if (Live.on && !state.joined.contains(eventId))
+                Text(
+                  'Register for this event to see who else is coming.',
+                  style: mqText(size: 12, color: MqColors.muted),
+                ),
+              for (final (name, role, photo)
+                  in Live.on
+                      ? _members
+                      : const [
+                          ('Aravind K', 'Coordinator', 'coordinator'),
+                          ('Kaviya S', 'Volunteer', 'kaviya'),
+                          ('Sanjai R', 'Student', ''),
+                        ])
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: const BoxDecoration(
@@ -752,7 +851,9 @@ class _CommunityScreenState extends State<CommunityScreen>
                     children: [
                       ClipOval(
                         child: Image.asset(
-                          photo.isEmpty
+                          Live.on
+                              ? a('dashboard/avatar-generic.png')
+                              : photo.isEmpty
                               ? a('dashboard/student-avatar.jpg')
                               : maPhoto(photo),
                           width: 38,
@@ -781,7 +882,7 @@ class _CommunityScreenState extends State<CommunityScreen>
                       ),
                       const Spacer(),
                       Text(
-                        '● Active',
+                        Live.on ? '' : '● Active',
                         style: mqText(size: 9, color: MqColors.successDark),
                       ),
                     ],
@@ -791,8 +892,8 @@ class _CommunityScreenState extends State<CommunityScreen>
           ),
         ),
       if (_tab == 'Info') ...[
-        pad(_aboutCommunity()),
-        pad(_additionalInfo(members)),
+        pad(_aboutCommunity(op)),
+        pad(_additionalInfo(members, op)),
         pad(
           Container(
             margin: const EdgeInsets.only(bottom: 9),
@@ -837,9 +938,7 @@ class _CommunityScreenState extends State<CommunityScreen>
                           ),
                         ),
                         Text(
-                          MockData.I.eventGuide.length > 4
-                              ? MockData.I.eventGuide[4]['text'] as String
-                              : '',
+                          guideOf(op)[4]['text'] as String,
                           style: mqText(
                             size: 10,
                             height: 1.35,
@@ -880,7 +979,11 @@ class _CommunityScreenState extends State<CommunityScreen>
 
   Future<void> _download() async {
     try {
-      await downloadGuide(getOpportunity('palm-seeds'));
+      await downloadGuide(
+        getOpportunity(
+          Live.on ? getCommunity(widget.id)['eventId'] as String : 'palm-seeds',
+        ),
+      );
     } catch (e) {
       if (mounted) {
         setState(() => _notice = 'Could not create the guide PDF: $e');
@@ -1134,19 +1237,23 @@ class _CommunityScreenState extends State<CommunityScreen>
     );
   }
 
-  Widget _aboutCommunity() => _infoSection(
+  Widget _aboutCommunity(Json op) => _infoSection(
     icon: 'Users',
     title: 'About This Community',
-    text:
-        'A Maatram initiative focused on increasing green cover through palm plantation drives, awareness, and long-term care.',
+    text: Live.on
+        ? guideOf(op).first['text'] as String
+        : 'A Maatram initiative focused on increasing green cover through palm plantation drives, awareness, and long-term care.',
     trailing: const Lucide('Sprout', size: 35, color: MqColors.gold),
   );
 
-  Widget _additionalInfo(int members) {
+  Widget _additionalInfo(int members, Json op) {
     final items = [
-      ('MapPin', 'Venue', 'Chennai'),
+      ('MapPin', 'Venue', Live.on ? op['location'] as String : 'Chennai'),
       ('Users', 'Volunteers', '$members Members'),
-      ('Sprout', 'Impact Goal', '100+ Palm Seeds'),
+      if (Live.on)
+        ('CalendarDays', 'Date', op['date'] as String)
+      else
+        ('Sprout', 'Impact Goal', '100+ Palm Seeds'),
       ('Bell', 'Updates', 'Event circulars, photos & reports'),
     ];
     return Container(

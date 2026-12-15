@@ -34,12 +34,13 @@ class _AdminThankNoteState extends State<AdminThankNote> {
         onSend: st.sendThankNotes,
       ),
     );
-    if (sent == true && mounted) {
+    final delivered = st.live ? st.thankNotesSentCount ?? 0 : n;
+    if (sent == true && mounted && delivered > 0) {
       await showGeneralDialog<void>(
         context: context,
         barrierDismissible: false,
         barrierColor: rgba(10, 12, 16, 0.85),
-        pageBuilder: (ctx, _, _) => _Celebration(count: n),
+        pageBuilder: (ctx, _, _) => _Celebration(count: delivered),
       );
     }
   }
@@ -290,7 +291,7 @@ class _PreviewBody extends StatefulWidget {
   });
   final String eventName;
   final int count;
-  final VoidCallback onSend;
+  final Future<bool> Function() onSend;
 
   @override
   State<_PreviewBody> createState() => _PreviewBodyState();
@@ -394,9 +395,12 @@ class _PreviewBodyState extends State<_PreviewBody> {
               busy: _sending,
               onTap: () {
                 setState(() => _sending = true);
-                _t = Timer(const Duration(milliseconds: 1200), () {
-                  widget.onSend();
-                  if (mounted) Navigator.of(context).pop(true);
+                _t = Timer(const Duration(milliseconds: 1200), () async {
+                  final ok = await widget.onSend();
+                  if (!mounted) return;
+                  setState(() => _sending = false);
+                  // ignore: use_build_context_synchronously, mounted is checked above
+                  if (ok) Navigator.of(context).pop(true);
                 });
               },
             ),

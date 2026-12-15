@@ -4,14 +4,19 @@ import 'package:provider/provider.dart';
 
 import '../../features/admin/admin_dashboard.dart';
 import '../../features/admin/admin_manage.dart';
+import '../../features/admin/admin_priority_passes.dart';
 import '../../features/admin/admin_published.dart';
+import '../../features/adventures/adventure_screen.dart';
+import '../../features/adventures/adventures.dart';
 import '../../features/admin/admin_pulse.dart';
 import '../../features/admin/admin_reports.dart';
 import '../../features/admin/community/admin_community_dashboard.dart';
 import '../../features/admin/community/admin_community_list.dart';
 
 import '../../features/admin/volunteers_screens.dart';
+import '../../features/account/admin_signups_screen.dart';
 import '../../features/admin/volunteers_ui.dart' show getVolunteer;
+import '../backend/live.dart';
 import '../../features/admin/admin_wizard.dart';
 import '../../features/chat/chat_screen.dart';
 import '../../features/community/community_screens.dart';
@@ -25,6 +30,20 @@ import 'router.dart' show NotFoundScreen;
 /// Routes for features migrated after the onboarding flow. Each feature adds
 /// its GoRoutes here as it is migrated (see docs/FEATURE_CHECKLIST.md).
 final List<RouteBase> featureRoutes = [
+  // 3D Volunteer Adventures; the ones still being made have no page yet.
+  GoRoute(
+    path: '/adventures/:id',
+    builder: (c, s) {
+      final a = adventureById(s.pathParameters['id']);
+      return a == null || !a.live
+          ? const NotFoundScreen()
+          : AdventureScreen(adventure: a);
+    },
+  ),
+  GoRoute(
+    path: '/admin/priority-passes',
+    builder: (c, s) => const AdminPriorityPassesScreen(),
+  ),
   // Opportunities (src/routes/explore.tsx, opportunities.*.tsx)
   GoRoute(path: '/explore', builder: (c, s) => const OpportunitiesScreen()),
   GoRoute(
@@ -56,10 +75,14 @@ final List<RouteBase> featureRoutes = [
     ),
   ),
   // src/routes/fund-request.tsx, fund-request_.success.tsx
-  GoRoute(path: '/fund-request', builder: (c, s) => const FundScreen()),
+  GoRoute(
+    path: '/fund-request',
+    builder: (c, s) => FundScreen(eventId: s.uri.queryParameters['event']),
+  ),
   GoRoute(
     path: '/fund-request/success',
-    builder: (c, s) => const FundSuccessScreen(),
+    builder: (c, s) =>
+        FundSuccessScreen(eventId: s.uri.queryParameters['event']),
   ),
   // src/routes/impact.tsx
   GoRoute(path: '/impact', builder: (c, s) => const ImpactScreen()),
@@ -144,6 +167,7 @@ final List<RouteBase> featureRoutes = [
   GoRoute(
     path: '/admin/volunteers/review/:id',
     builder: (c, s) {
+      if (Live.on) return const AdminSignupsScreen();
       final v = getVolunteer(s.pathParameters['id']!);
       return v == null
           ? const NotFoundScreen()
@@ -153,7 +177,9 @@ final List<RouteBase> featureRoutes = [
   GoRoute(
     path: '/admin/volunteers/:id',
     builder: (c, s) {
-      final v = getVolunteer(s.pathParameters['id']!);
+      final id = s.pathParameters['id']!;
+      if (Live.on) return LiveVolunteerProfile(key: ValueKey(id), id: id);
+      final v = getVolunteer(id);
       return v == null
           ? const NotFoundScreen()
           : VolunteerProfileScreen(key: ValueKey(v['id']), v: v);
@@ -174,6 +200,15 @@ final List<RouteBase> featureRoutes = [
       key: ValueKey(s.pathParameters['communityId']),
       create: (_) => AdminCommunityState(
         initialCommunityId: s.pathParameters['communityId']!,
+        view:
+            const {
+              'attendance',
+              'proofs',
+              'funds',
+              'feedback',
+            }.contains(s.uri.queryParameters['view'])
+            ? s.uri.queryParameters['view']
+            : null,
       ),
       child: const AdminCommunityDashboard(),
     ),

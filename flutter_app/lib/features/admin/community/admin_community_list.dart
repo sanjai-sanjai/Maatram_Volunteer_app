@@ -7,6 +7,8 @@ import '../../../core/state/admin_community_state.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/icons/lucide.dart';
 import '../../../shared/widgets/additional_shared.dart';
+import '../../../core/backend/auth_store.dart';
+import '../../../core/backend/live.dart';
 import '../admin_ui.dart';
 import '../../../shared/widgets/floating_panel.dart';
 
@@ -54,6 +56,17 @@ class _AdminCommunityListScreenState extends State<AdminCommunityListScreen> {
           ].any((k) => (c[k] as String).toLowerCase().contains(q));
     }).toList();
     final w = MediaQuery.sizeOf(context).width;
+    final me = Live.I.admin['me'] as Json?;
+    final categories = st.live
+        ? {'All', for (final c in st.communities) '${c['category']}'}.toList()
+        : _categories;
+    final notes = st.live
+        ? [
+            for (final n in jsonList(Live.I.admin['notifications']))
+              '${n['text']}',
+          ]
+        : _notes;
+    if (st.live && notes.isEmpty) notes.add('Nothing new right now.');
 
     return AdminFrame(
       nav: 'Communities',
@@ -182,7 +195,7 @@ class _AdminCommunityListScreenState extends State<AdminCommunityListScreen> {
                       ),
                     ],
                   ),
-                  for (final n in _notes) ...[
+                  for (final n in notes) ...[
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.all(8),
@@ -233,7 +246,7 @@ class _AdminCommunityListScreenState extends State<AdminCommunityListScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Sujith Kumar',
+                              st.live ? '${me?['name']}' : 'Sujith Kumar',
                               style: adText(
                                 13,
                                 weight: FontWeight.w700,
@@ -274,7 +287,9 @@ class _AdminCommunityListScreenState extends State<AdminCommunityListScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'admin@maatramedu.org',
+                          st.live
+                              ? AuthStore.I.user?.email ?? ''
+                              : 'admin@maatramedu.org',
                           style: adText(11, color: const Color(0xFF9CA3AF)),
                         ),
                       ],
@@ -320,8 +335,8 @@ class _AdminCommunityListScreenState extends State<AdminCommunityListScreen> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              for (final c in _categories) ...[
-                if (c != _categories.first) const SizedBox(width: 8),
+              for (final c in categories) ...[
+                if (c != categories.first) const SizedBox(width: 8),
                 Semantics(
                   button: true,
                   selected: _cat == c,
@@ -466,8 +481,20 @@ class _AdminCommunityListScreenState extends State<AdminCommunityListScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     stat('Users', '$count', 'Active\nCommunities', false),
-                    stat('CalendarDays', '3', 'Managed\nEvents', false),
-                    stat('CheckCircle2', '520+', 'Registered\nScholars', true),
+                    stat(
+                      'CalendarDays',
+                      Live.on ? '$count' : '3',
+                      'Managed\nEvents',
+                      false,
+                    ),
+                    stat(
+                      'CheckCircle2',
+                      Live.on
+                          ? '${(MockData.I.admin['adminStats'] as Json)['verified']}'
+                          : '520+',
+                      'Registered\nScholars',
+                      true,
+                    ),
                   ],
                 ),
               ],

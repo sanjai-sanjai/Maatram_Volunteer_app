@@ -4,6 +4,9 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 
+import '../backend/live.dart';
+import '../data/mock_data.dart';
+
 /// Port of `src/lib/export-volunteers.ts`: a 3-tab XLSX (Volunteered,
 /// Non-Volunteered, Top Volunteers) with a frozen styled header row, a Status
 /// dropdown (data validation), status colouring (conditional formatting) and
@@ -281,10 +284,36 @@ List<List<List<Object>>> volunteerSheetData() {
   return out;
 }
 
+/// The same three tabs from the real student list.
+Future<List<List<List<Object>>>> _liveSheetData() async => [
+  for (final filter in const ['volunteered', 'non', 'top'])
+    [
+      for (final s in jsonList(
+        (await Live.I.call('admin_students', {
+              'filter': filter,
+              'page_size': 5000,
+            })
+            as Json)['rows'],
+      ))
+        <Object>[
+          '${s['name']}',
+          '${s['status']}',
+          '${s['id']}',
+          '${s['location']}',
+          '${s['org']}',
+          (s['activityNames'] as List).isEmpty
+              ? '—'
+              : (s['activityNames'] as List).join(', '),
+          s['hours'] as num,
+          '${s['recognition']}',
+        ],
+    ],
+];
+
 /// Builds the workbook bytes (exposed for tests).
-Uint8List buildVolunteersSheet() {
+Uint8List buildVolunteersSheet([List<List<List<Object>>>? data]) {
   const tabs = _tabs;
-  final sheets = [for (final d in volunteerSheetData()) _sheetXml(d)];
+  final sheets = [for (final d in data ?? volunteerSheetData()) _sheetXml(d)];
 
   final arc = Archive();
   void add(String name, String content) {
@@ -327,7 +356,7 @@ Uint8List buildVolunteersSheet() {
 
 /// Returns `true` when saved, `false` when the user cancelled the save dialog.
 Future<bool> exportVolunteersSheet() async {
-  final bytes = buildVolunteersSheet();
+  final bytes = buildVolunteersSheet(Live.on ? await _liveSheetData() : null);
   final uri = await FilePicker.saveFile(
     dialogTitle: 'Save volunteer sheet',
     fileName: 'Maatram_Volunteers_Data.xlsx',

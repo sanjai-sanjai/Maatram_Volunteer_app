@@ -1,0 +1,3273 @@
+{
+ "communityId": "palm-seeds",
+ "student": {
+  "profile": {
+   "id": "88acbb25-cf9f-4a07-a090-46b6b45cd203",
+   "student_id": "MQ-2026-00001",
+   "email": "student@example.com",
+   "full_name": "Aravind B",
+   "phone": "+919876543210",
+   "working_status": "",
+   "location": "",
+   "availability": "",
+   "motivation": "",
+   "photo_path": null,
+   "id_doc_path": null,
+   "voice_path": null,
+   "available": true,
+   "role": "volunteer",
+   "verification": "approved",
+   "review_note": "",
+   "reviewed_by": null,
+   "reviewed_at": "2026-12-13T17:43:19.648Z",
+   "created_at": "2026-12-13T17:43:19.601Z"
+  },
+  "rpc": {
+   "my_snapshot": {
+    "stats": {
+     "rank": 964,
+     "progress": 83,
+     "goalHours": 100,
+     "contributed": 3,
+     "hoursToTop3": 309,
+     "impactPoints": 830,
+     "completedHours": 83,
+     "volunteerHours": 83
+    },
+    "trust": {
+     "done": 0,
+     "level": 0,
+     "needed": 2
+    },
+    "impact": {
+     "hours": 83,
+     "totals": {
+      "hours": 218296,
+      "events": 0,
+      "points": 2182960,
+      "volunteers": 3360
+     },
+     "position": 964,
+     "contributors": [
+      {
+       "id": "92312",
+       "me": false,
+       "city": "Salem",
+       "role": "Admin",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 399,
+       "category": "environment",
+       "contribution": "Beach Clean-up, Career Guidance Session, Food Distribution"
+      },
+      {
+       "id": "32415",
+       "me": false,
+       "city": "Tirunelveli",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 396,
+       "category": "education",
+       "contribution": "Tutoring, Health Camp Support, Mentoring Juniors"
+      },
+      {
+       "id": "91545",
+       "me": false,
+       "city": "Madurai",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 392,
+       "category": "environment",
+       "contribution": "Tree Plantation, Fundraising Event, Food Distribution"
+      },
+      {
+       "id": "98838",
+       "me": false,
+       "city": "Coimbatore",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 389,
+       "category": "community",
+       "contribution": "Health Camp Support, Fundraising Event, Blood Donation Drive"
+      },
+      {
+       "id": "74785",
+       "me": false,
+       "city": "Vellore",
+       "role": "Coordinator",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 388,
+       "category": "education",
+       "contribution": "Health Camp Support, Awareness Campaign, Tutoring"
+      },
+      {
+       "id": "70357",
+       "me": false,
+       "city": "Vellore",
+       "role": "Coordinator",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 385,
+       "category": "education",
+       "contribution": "Health Camp Support, Food Distribution, Career Guidance Session"
+      },
+      {
+       "id": "01083",
+       "me": false,
+       "city": "Nagercoil",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 381,
+       "category": "education",
+       "contribution": "Awareness Campaign, Tutoring"
+      },
+      {
+       "id": "98150",
+       "me": false,
+       "city": "Kanchipuram",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 379,
+       "category": "education",
+       "contribution": "Food Distribution, Awareness Campaign, Tutoring"
+      },
+      {
+       "id": "21668",
+       "me": false,
+       "city": "Vellore",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 377,
+       "category": "education",
+       "contribution": "Mentoring Juniors, Food Distribution, Tutoring"
+      },
+      {
+       "id": "77367",
+       "me": false,
+       "city": "Karur",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 375,
+       "category": "education",
+       "contribution": "Digital Literacy Class, Food Distribution, Career Guidance Session"
+      },
+      {
+       "id": "85385",
+       "me": false,
+       "city": "Erode",
+       "role": "Mentor",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 372,
+       "category": "environment",
+       "contribution": "Beach Clean-up, Digital Literacy Class, Awareness Campaign"
+      },
+      {
+       "id": "47119",
+       "me": false,
+       "city": "Erode",
+       "role": "Coordinator",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 371,
+       "category": "education",
+       "contribution": "Mentoring Juniors, Fundraising Event, Awareness Campaign"
+      },
+      {
+       "id": "23007",
+       "me": false,
+       "city": "Karur",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 368,
+       "category": "education",
+       "contribution": "Tutoring, Health Camp Support, Awareness Campaign, Mentoring Juniors"
+      },
+      {
+       "id": "10338",
+       "me": false,
+       "city": "Coimbatore",
+       "role": "Mentor",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 368,
+       "category": "environment",
+       "contribution": "Beach Clean-up, Digital Literacy Class, Awareness Campaign"
+      },
+      {
+       "id": "85552",
+       "me": false,
+       "city": "Vellore",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 368,
+       "category": "environment",
+       "contribution": "Fundraising Event, Tree Plantation, Library Setup"
+      },
+      {
+       "id": "44027",
+       "me": false,
+       "city": "Tiruchirappalli",
+       "role": "Admin",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 367,
+       "category": "education",
+       "contribution": "Mentoring Juniors, Fundraising Event, Tutoring, Digital Literacy Class"
+      },
+      {
+       "id": "24422",
+       "me": false,
+       "city": "Nagercoil",
+       "role": "Admin",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 363,
+       "category": "education",
+       "contribution": "Fundraising Event, Food Distribution, Digital Literacy Class"
+      },
+      {
+       "id": "04363",
+       "me": false,
+       "city": "Erode",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 355,
+       "category": "education",
+       "contribution": "Career Guidance Session, Mentoring Juniors, Food Distribution, Health Camp Support"
+      },
+      {
+       "id": "98063",
+       "me": false,
+       "city": "Madurai",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 352,
+       "category": "community",
+       "contribution": "Food Distribution, Awareness Campaign"
+      },
+      {
+       "id": "51387",
+       "me": false,
+       "city": "Chennai",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 352,
+       "category": "environment",
+       "contribution": "Beach Clean-up, Tutoring, Tree Plantation"
+      },
+      {
+       "id": "59721",
+       "me": false,
+       "city": "Erode",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 352,
+       "category": "environment",
+       "contribution": "Career Guidance Session, Fundraising Event, Tree Plantation, Beach Clean-up"
+      },
+      {
+       "id": "06554",
+       "me": false,
+       "city": "Salem",
+       "role": "Coordinator",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 343,
+       "category": "environment",
+       "contribution": "Beach Clean-up, Digital Literacy Class, Food Distribution"
+      },
+      {
+       "id": "62986",
+       "me": false,
+       "city": "Coimbatore",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 339,
+       "category": "education",
+       "contribution": "Library Setup, Tutoring"
+      },
+      {
+       "id": "14286",
+       "me": false,
+       "city": "Madurai",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 335,
+       "category": "education",
+       "contribution": "Food Distribution, Health Camp Support, Digital Literacy Class"
+      },
+      {
+       "id": "53278",
+       "me": false,
+       "city": "Nagercoil",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 333,
+       "category": "education",
+       "contribution": "Health Camp Support, Mentoring Juniors, Fundraising Event"
+      },
+      {
+       "id": "82556",
+       "me": false,
+       "city": "Tiruchirappalli",
+       "role": "Mentor",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 333,
+       "category": "education",
+       "contribution": "Tutoring, Blood Donation Drive"
+      },
+      {
+       "id": "95378",
+       "me": false,
+       "city": "Madurai",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 327,
+       "category": "education",
+       "contribution": "Library Setup, Awareness Campaign, Digital Literacy Class"
+      },
+      {
+       "id": "27773",
+       "me": false,
+       "city": "Nagercoil",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 325,
+       "category": "environment",
+       "contribution": "Beach Clean-up, Fundraising Event, Food Distribution"
+      },
+      {
+       "id": "53578",
+       "me": false,
+       "city": "Kanchipuram",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 324,
+       "category": "environment",
+       "contribution": "Fundraising Event, Beach Clean-up, Blood Donation Drive"
+      },
+      {
+       "id": "93717",
+       "me": false,
+       "city": "Kanchipuram",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 324,
+       "category": "education",
+       "contribution": "Library Setup, Awareness Campaign, Fundraising Event, Health Camp Support, Food Distribution"
+      }
+     ]
+    },
+    "history": [],
+    "student": {
+     "name": "Aravind B",
+     "year": "",
+     "email": "student@example.com",
+     "phone": "+919876543210",
+     "college": "Thiagarajar College of Engineering",
+     "category": "Coordinator",
+     "available": true,
+     "firstName": "Aravind",
+     "isStudent": true,
+     "maatramId": "MQ-2026-00001",
+     "activities": [
+      "Awareness Campaign",
+      "Health Camp Support",
+      "Food Distribution"
+     ],
+     "department": "",
+     "recognition": "Not Recognized",
+     "academicPeriod": "",
+     "nativeLocation": "Dindigul",
+     "collegeLocation": "Dindigul"
+    },
+    "attended": [
+     "palm-seeds"
+    ],
+    "fairTurn": {
+     "history": [],
+     "myCredits": 0,
+     "waitlists": {},
+     "myLastServed": "Dec 13"
+    },
+    "communities": [
+     {
+      "id": "palm-seeds",
+      "name": "Palm Plantation Team",
+      "image": "/assets/additional/planting-clean.jpg",
+      "active": "Active Today, 11:13 PM",
+      "eventId": "palm-seeds",
+      "members": 2,
+      "category": "Environment"
+     },
+     {
+      "id": "physical-verification",
+      "name": "Physical Verification Team",
+      "image": "/assets/additional/verification-team.jpg",
+      "active": "New community",
+      "eventId": "physical-verification",
+      "members": 2,
+      "category": "Physical Verification"
+     },
+     {
+      "id": "campus-cleanup",
+      "name": "School Visit Team",
+      "image": "/assets/additional/cleanup.jpg",
+      "active": "New community",
+      "eventId": "campus-cleanup",
+      "members": 0,
+      "category": "School Visits"
+     },
+     {
+      "id": "mock-interviews",
+      "name": "Mock Interview Team",
+      "image": "/assets/additional/interview.jpg",
+      "active": "New community",
+      "eventId": "mock-interviews",
+      "members": 0,
+      "category": "Mock Interviews"
+     }
+    ],
+    "certificates": [],
+    "notifications": [
+     {
+      "id": 2,
+      "link": "/opportunities/physical-verification",
+      "read": false,
+      "text": "You are registered for Physical Verification",
+      "time": "Today, 11:13 PM"
+     },
+     {
+      "id": 1,
+      "link": "/opportunities/palm-seeds",
+      "read": false,
+      "text": "You are registered for Palm Seeds Plantation",
+      "time": "Today, 11:13 PM"
+     }
+    ],
+    "opportunities": [
+     {
+      "id": "palm-seeds",
+      "lat": 13,
+      "lng": 80,
+      "date": "Dec 13",
+      "name": "Palm Seeds Plantation",
+      "tags": [
+       "environment",
+       "sustainability"
+      ],
+      "time": "10:13 PM – 2:13 AM",
+      "guide": {
+       "email": "",
+       "phone": "",
+       "purpose": "To plant palm seeds, restore green cover, improve biodiversity and promote environmental sustainability within our community.",
+       "schedule": [
+        {
+         "time": "15 min before",
+         "label": "Reporting & Registration"
+        },
+        {
+         "time": "09:00",
+         "label": "Event Briefing"
+        },
+        {
+         "time": "12:00",
+         "label": "Wrap-up"
+        }
+       ],
+       "contactName": "Maatram Foundation",
+       "contactRole": "Event Coordinator",
+       "preparation": "Wear comfortable, full-sleeve clothes and closed shoes.\nCarry a reusable water bottle.\nBring a cap, sunscreen and personal essentials if needed.",
+       "responsibilities": "Participate in the plantation activity at the assigned location.\nFollow safety and environmental guidelines.\nWork collaboratively with the event team.\nEnsure the planted area is kept clean."
+      },
+      "image": "/assets/additional/planting-clean.jpg",
+      "endsAt": "2026-12-13T20:43:19.755+00:00",
+      "joined": 2,
+      "needed": 50,
+      "radius": 300,
+      "status": "Ongoing",
+      "capacity": 50,
+      "category": "Environment",
+      "fullDate": "Dec 13, 2026",
+      "location": "Chembarambakkam Lake Bund",
+      "startsAt": "2026-12-13T16:43:19.755+00:00",
+      "trending": true,
+      "registered": 2,
+      "description": "Plant today for a greener tomorrow.",
+      "fullLocation": "Chembarambakkam Lake Bund, Chennai, Tamil Nadu"
+     },
+     {
+      "id": "physical-verification",
+      "lat": 11.0183,
+      "lng": 76.9725,
+      "date": "Dec 23",
+      "name": "Physical Verification",
+      "tags": [
+       "verification"
+      ],
+      "time": "10:00 AM – 4:00 PM",
+      "guide": {
+       "email": "",
+       "phone": "",
+       "purpose": "To meet applicants at home and confirm their details, so support reaches the students who need it most.",
+       "schedule": [
+        {
+         "time": "15 min before",
+         "label": "Reporting & Registration"
+        },
+        {
+         "time": "10:00",
+         "label": "Event Briefing"
+        },
+        {
+         "time": "16:00",
+         "label": "Wrap-up"
+        }
+       ],
+       "contactName": "Maatram Foundation",
+       "contactRole": "Event Coordinator",
+       "preparation": "Carry your Maatram ID card.\nKeep your phone charged for photos and location.\nWear neat, modest clothing.",
+       "responsibilities": "Visit the applicants assigned to you.\nRecord what you see accurately and respectfully.\nKeep every family detail confidential."
+      },
+      "image": "/assets/additional/verification-team.jpg",
+      "endsAt": "2026-12-23T10:30:00+00:00",
+      "joined": 2,
+      "needed": 25,
+      "radius": 300,
+      "status": "Upcoming",
+      "capacity": 25,
+      "category": "Physical Verification",
+      "fullDate": "Dec 23, 2026",
+      "location": "Gandhipuram",
+      "startsAt": "2026-12-23T04:30:00+00:00",
+      "trending": false,
+      "registered": 2,
+      "description": "Help the Maatram team verify and support our students.",
+      "fullLocation": "Gandhipuram, Coimbatore, Tamil Nadu"
+     },
+     {
+      "id": "campus-cleanup",
+      "lat": 10.9386,
+      "lng": 76.956,
+      "date": "Dec 27",
+      "name": "Campus Clean-up Drive",
+      "tags": [
+       "cleanup"
+      ],
+      "time": "8:00 AM – 11:00 AM",
+      "guide": {
+       "email": "",
+       "phone": "",
+       "purpose": "To keep the campus clean and show students how small habits add up.",
+       "schedule": [
+        {
+         "time": "15 min before",
+         "label": "Reporting & Registration"
+        },
+        {
+         "time": "08:00",
+         "label": "Event Briefing"
+        },
+        {
+         "time": "11:00",
+         "label": "Wrap-up"
+        }
+       ],
+       "contactName": "Maatram Foundation",
+       "contactRole": "Event Coordinator",
+       "preparation": "Wear closed shoes and old clothes.\nCarry a reusable water bottle.",
+       "responsibilities": "Collect and sort waste in your assigned area.\nUse the gloves and bags provided.\nHelp classmates take part."
+      },
+      "image": "/assets/additional/cleanup.jpg",
+      "endsAt": "2026-12-27T05:30:00+00:00",
+      "joined": 0,
+      "needed": 40,
+      "radius": 300,
+      "status": "Upcoming",
+      "capacity": 40,
+      "category": "School Visits",
+      "fullDate": "Dec 27, 2026",
+      "location": "Sri Krishna College of Engineering and Technology",
+      "startsAt": "2026-12-27T02:30:00+00:00",
+      "trending": false,
+      "registered": 0,
+      "description": "Together, keep our campus clean and green.",
+      "fullLocation": "Sri Krishna College of Engineering and Technology, Coimbatore, Tamil Nadu"
+     },
+     {
+      "id": "mock-interviews",
+      "lat": 13.0418,
+      "lng": 80.2341,
+      "date": "Dec 30",
+      "name": "Mock Interview Panel",
+      "tags": [
+       "interviews"
+      ],
+      "time": "10:00 AM – 1:00 PM",
+      "guide": {
+       "email": "",
+       "phone": "",
+       "purpose": "To give shortlisted students realistic interview practice and useful feedback.",
+       "schedule": [
+        {
+         "time": "15 min before",
+         "label": "Reporting & Registration"
+        },
+        {
+         "time": "10:00",
+         "label": "Event Briefing"
+        },
+        {
+         "time": "13:00",
+         "label": "Wrap-up"
+        }
+       ],
+       "contactName": "Maatram Foundation",
+       "contactRole": "Event Coordinator",
+       "preparation": "Read the interview guide beforehand.\nArrive 20 minutes early for the briefing.",
+       "responsibilities": "Interview the students assigned to you.\nGive specific, encouraging feedback.\nFill in the score sheet for each student."
+      },
+      "image": "/assets/additional/interview.jpg",
+      "endsAt": "2026-12-30T07:30:00+00:00",
+      "joined": 0,
+      "needed": 15,
+      "radius": 300,
+      "status": "Upcoming",
+      "capacity": 15,
+      "category": "Mock Interviews",
+      "fullDate": "Dec 30, 2026",
+      "location": "T. Nagar",
+      "startsAt": "2026-12-30T04:30:00+00:00",
+      "trending": false,
+      "registered": 0,
+      "description": "Interview shortlisted students and help them walk in confident.",
+      "fullLocation": "T. Nagar, Chennai, Tamil Nadu"
+     }
+    ],
+    "registrations": {
+     "palm-seeds": {
+      "status": "confirmed",
+      "promoted": false
+     },
+     "physical-verification": {
+      "status": "confirmed",
+      "promoted": false
+     }
+    }
+   },
+   "community_feed": [
+    {
+     "id": "1",
+     "date": "Dec 13",
+     "mine": true,
+     "role": "Volunteer",
+     "text": "Hello everyone",
+     "time": "11:12 PM",
+     "type": "text",
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Aravind B"
+    },
+    {
+     "id": "2",
+     "date": "Dec 13",
+     "mine": false,
+     "role": "Admin",
+     "text": "Please bring water",
+     "time": "11:12 PM",
+     "type": "announcement",
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": true,
+     "sender": "Test Admin",
+     "announcement": {
+      "title": "Reminder"
+     }
+    },
+    {
+     "id": "3",
+     "date": "Dec 13",
+     "mine": false,
+     "poll": {
+      "options": [
+       {
+        "id": "o1",
+        "text": "Morning",
+        "votes": 0
+       },
+       {
+        "id": "o2",
+        "text": "Evening",
+        "votes": 0
+       }
+      ],
+      "multiple": false,
+      "question": "Which shift?",
+      "userVoted": [],
+      "totalVotes": 0
+     },
+     "role": "Admin",
+     "text": "",
+     "time": "11:12 PM",
+     "type": "poll",
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Test Admin"
+    },
+    {
+     "id": "4",
+     "date": "Dec 13",
+     "mine": false,
+     "role": "Admin",
+     "text": "Short briefing",
+     "time": "11:12 PM",
+     "type": "meeting",
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Test Admin",
+     "meeting": {
+      "date": "Dec 14, 2026",
+      "link": "https://meet.example.com/abc",
+      "time": "9:00 AM – 9:30 AM",
+      "title": "Briefing"
+     }
+    },
+    {
+     "id": "5",
+     "date": "Dec 13",
+     "mine": false,
+     "role": "Admin",
+     "text": "Main gate",
+     "time": "11:12 PM",
+     "type": "location",
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Test Admin",
+     "location": {
+      "lat": 13,
+      "lng": 80,
+      "name": "Test Garden"
+     }
+    },
+    {
+     "id": "6",
+     "date": "Dec 13",
+     "mine": true,
+     "role": "Volunteer",
+     "text": "Our team",
+     "time": "11:13 PM",
+     "type": "media",
+     "media": {
+      "name": "p.png",
+      "path": "88acbb25-cf9f-4a07-a090-46b6b45cd203/p.png",
+      "size": 2048,
+      "duration": "0:04"
+     },
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Aravind B"
+    },
+    {
+     "id": "7",
+     "date": "Dec 13",
+     "mine": true,
+     "role": "Volunteer",
+     "text": "",
+     "time": "11:13 PM",
+     "type": "voice",
+     "voice": {
+      "name": "v.m4a",
+      "path": "88acbb25-cf9f-4a07-a090-46b6b45cd203/v.m4a",
+      "size": 2048,
+      "duration": "0:04"
+     },
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Aravind B"
+    },
+    {
+     "id": "8",
+     "date": "Dec 13",
+     "file": {
+      "name": "plan.pdf",
+      "path": "88acbb25-cf9f-4a07-a090-46b6b45cd203/plan.pdf",
+      "size": 2048,
+      "duration": "0:04"
+     },
+     "mine": true,
+     "role": "Volunteer",
+     "text": "",
+     "time": "11:13 PM",
+     "type": "file",
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Aravind B"
+    }
+   ],
+   "community_members": [
+    {
+     "me": true,
+     "name": "Aravind",
+     "role": "Coordinator",
+     "avatar": "/assets/dashboard/avatar-generic.png"
+    },
+    {
+     "me": false,
+     "name": "Balaji",
+     "role": "Student",
+     "avatar": "/assets/dashboard/avatar-generic.png"
+    }
+   ],
+   "action_centre": {
+    "event": {
+     "id": "palm-seeds",
+     "lat": 13,
+     "lng": 80,
+     "date": "Dec 13",
+     "name": "Palm Seeds Plantation",
+     "tags": [
+      "environment",
+      "sustainability"
+     ],
+     "time": "10:13 PM – 2:13 AM",
+     "guide": {
+      "email": "",
+      "phone": "",
+      "purpose": "To plant palm seeds, restore green cover, improve biodiversity and promote environmental sustainability within our community.",
+      "schedule": [
+       {
+        "time": "15 min before",
+        "label": "Reporting & Registration"
+       },
+       {
+        "time": "09:00",
+        "label": "Event Briefing"
+       },
+       {
+        "time": "12:00",
+        "label": "Wrap-up"
+       }
+      ],
+      "contactName": "Maatram Foundation",
+      "contactRole": "Event Coordinator",
+      "preparation": "Wear comfortable, full-sleeve clothes and closed shoes.\nCarry a reusable water bottle.\nBring a cap, sunscreen and personal essentials if needed.",
+      "responsibilities": "Participate in the plantation activity at the assigned location.\nFollow safety and environmental guidelines.\nWork collaboratively with the event team.\nEnsure the planted area is kept clean."
+     },
+     "image": "/assets/additional/planting-clean.jpg",
+     "endsAt": "2026-12-13T20:43:19.755+00:00",
+     "joined": 2,
+     "needed": 50,
+     "radius": 300,
+     "status": "Ongoing",
+     "capacity": 50,
+     "category": "Environment",
+     "fullDate": "Dec 13, 2026",
+     "location": "Chembarambakkam Lake Bund",
+     "startsAt": "2026-12-13T16:43:19.755+00:00",
+     "trending": true,
+     "registered": 2,
+     "description": "Plant today for a greener tomorrow.",
+     "fullLocation": "Chembarambakkam Lake Bund, Chennai, Tamil Nadu"
+    },
+    "funds": [
+     {
+      "id": "FND-1001",
+      "title": "Bus fare",
+      "amount": 120.5,
+      "reason": "",
+      "status": "pending",
+      "payment": "UPI",
+      "category": "Travel",
+      "description": "Bus to the site",
+      "submittedAt": "Today, 11:13 PM"
+     }
+    ],
+    "hours": null,
+    "proof": {
+     "id": "PRF-1001",
+     "photos": [
+      {
+       "lat": 13,
+       "lng": 80,
+       "path": "88acbb25-cf9f-4a07-a090-46b6b45cd203/a.png",
+       "place": "Test Garden",
+       "takenAt": "2026-12-13T17:43:19.794Z",
+       "accuracy": 5
+      }
+     ],
+     "reason": "",
+     "status": "pending",
+     "submittedAt": "Today, 11:13 PM"
+    },
+    "issues": [
+     {
+      "id": "REP-1001",
+      "time": "Today, 11:13 PM",
+      "category": "Safety",
+      "priority": "Urgent",
+      "description": "Loose wire near the gate"
+     }
+    ],
+    "feedback": {
+     "text": "Well organised",
+     "rating": 5,
+     "replies": []
+    },
+    "thankNote": null,
+    "attendance": {
+     "distance": 0,
+     "markedAt": "Today, 11:13 PM"
+    },
+    "proofRules": {
+     "photos": 1
+    },
+    "markedCount": 1,
+    "attendanceFrom": "Dec 13, 10:13 PM",
+    "attendanceOpen": true
+   },
+   "my_cases": [
+    {
+     "id": "2026-000123",
+     "age": 17,
+     "name": "Priya S",
+     "phone": "+91 98765 43210",
+     "gender": "Female",
+     "report": {},
+     "school": "Govt Girls Higher Secondary School, Triplicane",
+     "status": "Assigned",
+     "address": "No. 14, Kamarajar Street, Triplicane, Chennai, Tamil Nadu - 600005",
+     "location": "Chennai, Tamil Nadu",
+     "photoUrl": "/assets/communities/student-priya-s.jpg",
+     "dateLabel": "Visit By",
+     "dateValue": "5 Jul 2026",
+     "distanceKm": 4.2,
+     "parentName": "Senthil Kumar M (Father)",
+     "percentage": "90.3%",
+     "parentPhone": "+91 98765 43211",
+     "annualIncome": "₹48,000 / year",
+     "twelfthScore": "542 / 600",
+     "applicationNo": "2026-000123",
+     "desiredCourse": "B.Tech Computer Science & Engineering",
+     "firstGraduate": true,
+     "verifiedNotes": null,
+     "rationCardType": "PHH (Priority Household)",
+     "parentOccupation": "Auto Rickshaw Driver"
+    },
+    {
+     "id": "2026-000124",
+     "age": 18,
+     "name": "Arun K",
+     "phone": "+91 87654 32109",
+     "gender": "Male",
+     "report": {},
+     "school": "Govt Model Boys HSS, Madurai South",
+     "status": "Assigned",
+     "address": "Plot 8, South Veli Street, Madurai, Tamil Nadu - 625001",
+     "location": "Madurai, Tamil Nadu",
+     "photoUrl": "/assets/communities/student-arun-k.jpg",
+     "dateLabel": "Visit Date",
+     "dateValue": "26 Jul 2026",
+     "distanceKm": 6.8,
+     "parentName": "Krishnan M (Father)",
+     "percentage": "86.3%",
+     "parentPhone": "+91 87654 32110",
+     "annualIncome": "₹45,000 / year",
+     "twelfthScore": "518 / 600",
+     "applicationNo": "2026-000124",
+     "desiredCourse": "B.E Mechanical Engineering",
+     "firstGraduate": true,
+     "verifiedNotes": null,
+     "rationCardType": "PHH (Priority Household)",
+     "parentOccupation": "Daily-wage Construction Mason"
+    },
+    {
+     "id": "2026-000125",
+     "age": 17,
+     "name": "Meena R",
+     "phone": "+91 91234 56789",
+     "gender": "Female",
+     "report": {},
+     "school": "Municipal HSS, Sulur Taluk",
+     "status": "Assigned",
+     "address": "No. 22, Old Post Office Road, Sulur, Coimbatore, Tamil Nadu - 641402",
+     "location": "Coimbatore, Tamil Nadu",
+     "photoUrl": "/assets/communities/student-meena-r.jpg",
+     "dateLabel": "Last Updated",
+     "dateValue": "24 Jul 2026",
+     "distanceKm": 7.8,
+     "parentName": "Rani R (Mother - Single Parent)",
+     "percentage": "93.0%",
+     "parentPhone": "+91 91234 56780",
+     "annualIncome": "₹36,000 / year",
+     "twelfthScore": "558 / 600",
+     "applicationNo": "2026-000125",
+     "desiredCourse": "B.Tech Information Technology / Data Science",
+     "firstGraduate": true,
+     "verifiedNotes": null,
+     "rationCardType": "AAY (Antyodaya Anna Yojana)",
+     "parentOccupation": "Garment Piece-rate Tailor"
+    },
+    {
+     "id": "2026-000126",
+     "age": 18,
+     "name": "Karthik V",
+     "phone": "+91 99887 76654",
+     "gender": "Male",
+     "report": {},
+     "school": "Govt HSS, Karamadai Rural",
+     "status": "Assigned",
+     "address": "12/4B Karamadai Main Road, Salem, Tamil Nadu - 636001",
+     "location": "Salem, Tamil Nadu",
+     "photoUrl": "/assets/communities/student-karthik-v.jpg",
+     "dateLabel": "Submitted On",
+     "dateValue": "23 Jul 2026",
+     "distanceKm": 12.5,
+     "parentName": "Velu S (Father)",
+     "percentage": "94.1%",
+     "parentPhone": "+91 99887 76650",
+     "annualIncome": "₹42,000 / year",
+     "twelfthScore": "565 / 600",
+     "applicationNo": "2026-000126",
+     "desiredCourse": "B.E Electronics & Communication Engineering",
+     "firstGraduate": true,
+     "verifiedNotes": null,
+     "rationCardType": "PHH (Priority Household)",
+     "parentOccupation": "Handloom / Powerloom Weaver"
+    },
+    {
+     "id": "2026-000127",
+     "age": 17,
+     "name": "Divya M",
+     "phone": "+91 90011 22334",
+     "gender": "Female",
+     "report": {},
+     "school": "Govt Model Girls HSS, Thiruverumbur",
+     "status": "Assigned",
+     "address": "3/77 Temple Street, Thiruverumbur, Trichy, Tamil Nadu - 620013",
+     "location": "Trichy, Tamil Nadu",
+     "photoUrl": "/assets/communities/student-divya-m.jpg",
+     "dateLabel": "Visit Again",
+     "dateValue": "28 Jul 2026",
+     "distanceKm": 8.9,
+     "parentName": "Murugan K (Father)",
+     "percentage": "87.3%",
+     "parentPhone": "+91 90011 22330",
+     "annualIncome": "₹40,000 / year",
+     "twelfthScore": "524 / 600",
+     "applicationNo": "2026-000127",
+     "desiredCourse": "B.Sc Agriculture / Biotechnology Aspirant",
+     "firstGraduate": true,
+     "verifiedNotes": null,
+     "rationCardType": "PHH (Priority Household)",
+     "parentOccupation": "Seasonal Farm Laborer"
+    }
+   ],
+   "my_adventures": {
+    "games": [
+     {
+      "id": "school_visit",
+      "title": "School Visit",
+      "status": "live",
+      "tagline": "Inspire young minds."
+     },
+     {
+      "id": "physical_verification",
+      "title": "Physical Verification",
+      "status": "soon",
+      "tagline": "Understand real stories."
+     },
+     {
+      "id": "admission_interview",
+      "title": "Admission Panel Interview",
+      "status": "soon",
+      "tagline": "Recognize potential."
+     },
+     {
+      "id": "palm_plantation",
+      "title": "Palm Plantation",
+      "status": "soon",
+      "tagline": "Grow a greener tomorrow."
+     },
+     {
+      "id": "mock_interview",
+      "title": "Mock Interview",
+      "status": "soon",
+      "tagline": "Build confidence."
+     },
+     {
+      "id": "sangamam",
+      "title": "Sangamam",
+      "status": "soon",
+      "tagline": "Celebrate together."
+     }
+    ],
+    "passes": {
+     "school_visit": {
+      "ref": "MTP-SV-KHH5KJ",
+      "date": "14 Dec 2026",
+      "status": "registered"
+     }
+    },
+    "progress": {
+     "school_visit": {
+      "save": {
+       "v": 1,
+       "done": [],
+       "game": "school_visit",
+       "state": "CHARACTER_SELECTED"
+      },
+      "score": 5,
+      "state": "CHARACTER_SELECTED",
+      "bestScore": 100,
+      "completed": true
+     }
+    },
+    "achievements": {
+     "school_visit": {
+      "date": "14 Dec 2026",
+      "score": 100,
+      "title": "Hope Ambassador"
+     }
+    }
+   }
+  }
+ },
+ "admin": {
+  "profile": {
+   "id": "664c6ff1-d5b9-4b29-929f-eb2d7706c6b8",
+   "student_id": null,
+   "email": "admin@example.com",
+   "full_name": "Test Admin",
+   "phone": "",
+   "working_status": "",
+   "location": "",
+   "availability": "",
+   "motivation": "",
+   "photo_path": null,
+   "id_doc_path": null,
+   "voice_path": null,
+   "available": true,
+   "role": "admin",
+   "verification": "pending",
+   "review_note": "",
+   "reviewed_by": null,
+   "reviewed_at": null,
+   "created_at": "2026-12-13T17:43:19.623Z"
+  },
+  "rpc": {
+   "my_snapshot": {
+    "stats": {
+     "rank": 3361,
+     "progress": 0,
+     "goalHours": 50,
+     "contributed": 0,
+     "hoursToTop3": 392,
+     "impactPoints": 0,
+     "completedHours": 0,
+     "volunteerHours": 0
+    },
+    "trust": {
+     "done": 0,
+     "level": 0,
+     "needed": 2
+    },
+    "impact": {
+     "hours": 0,
+     "totals": {
+      "hours": 218296,
+      "events": 0,
+      "points": 2182960,
+      "volunteers": 3360
+     },
+     "position": 3361,
+     "contributors": [
+      {
+       "id": "92312",
+       "me": false,
+       "city": "Salem",
+       "role": "Admin",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 399,
+       "category": "environment",
+       "contribution": "Beach Clean-up, Career Guidance Session, Food Distribution"
+      },
+      {
+       "id": "32415",
+       "me": false,
+       "city": "Tirunelveli",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 396,
+       "category": "education",
+       "contribution": "Tutoring, Health Camp Support, Mentoring Juniors"
+      },
+      {
+       "id": "91545",
+       "me": false,
+       "city": "Madurai",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 392,
+       "category": "environment",
+       "contribution": "Tree Plantation, Fundraising Event, Food Distribution"
+      },
+      {
+       "id": "98838",
+       "me": false,
+       "city": "Coimbatore",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 389,
+       "category": "community",
+       "contribution": "Health Camp Support, Fundraising Event, Blood Donation Drive"
+      },
+      {
+       "id": "74785",
+       "me": false,
+       "city": "Vellore",
+       "role": "Coordinator",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 388,
+       "category": "education",
+       "contribution": "Health Camp Support, Awareness Campaign, Tutoring"
+      },
+      {
+       "id": "70357",
+       "me": false,
+       "city": "Vellore",
+       "role": "Coordinator",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 385,
+       "category": "education",
+       "contribution": "Health Camp Support, Food Distribution, Career Guidance Session"
+      },
+      {
+       "id": "01083",
+       "me": false,
+       "city": "Nagercoil",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 381,
+       "category": "education",
+       "contribution": "Awareness Campaign, Tutoring"
+      },
+      {
+       "id": "98150",
+       "me": false,
+       "city": "Kanchipuram",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 379,
+       "category": "education",
+       "contribution": "Food Distribution, Awareness Campaign, Tutoring"
+      },
+      {
+       "id": "21668",
+       "me": false,
+       "city": "Vellore",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 377,
+       "category": "education",
+       "contribution": "Mentoring Juniors, Food Distribution, Tutoring"
+      },
+      {
+       "id": "77367",
+       "me": false,
+       "city": "Karur",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 375,
+       "category": "education",
+       "contribution": "Digital Literacy Class, Food Distribution, Career Guidance Session"
+      },
+      {
+       "id": "85385",
+       "me": false,
+       "city": "Erode",
+       "role": "Mentor",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 372,
+       "category": "environment",
+       "contribution": "Beach Clean-up, Digital Literacy Class, Awareness Campaign"
+      },
+      {
+       "id": "47119",
+       "me": false,
+       "city": "Erode",
+       "role": "Coordinator",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 371,
+       "category": "education",
+       "contribution": "Mentoring Juniors, Fundraising Event, Awareness Campaign"
+      },
+      {
+       "id": "23007",
+       "me": false,
+       "city": "Karur",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 368,
+       "category": "education",
+       "contribution": "Tutoring, Health Camp Support, Awareness Campaign, Mentoring Juniors"
+      },
+      {
+       "id": "10338",
+       "me": false,
+       "city": "Coimbatore",
+       "role": "Mentor",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 368,
+       "category": "environment",
+       "contribution": "Beach Clean-up, Digital Literacy Class, Awareness Campaign"
+      },
+      {
+       "id": "85552",
+       "me": false,
+       "city": "Vellore",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 368,
+       "category": "environment",
+       "contribution": "Fundraising Event, Tree Plantation, Library Setup"
+      },
+      {
+       "id": "44027",
+       "me": false,
+       "city": "Tiruchirappalli",
+       "role": "Admin",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 367,
+       "category": "education",
+       "contribution": "Mentoring Juniors, Fundraising Event, Tutoring, Digital Literacy Class"
+      },
+      {
+       "id": "24422",
+       "me": false,
+       "city": "Nagercoil",
+       "role": "Admin",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 363,
+       "category": "education",
+       "contribution": "Fundraising Event, Food Distribution, Digital Literacy Class"
+      },
+      {
+       "id": "04363",
+       "me": false,
+       "city": "Erode",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 355,
+       "category": "education",
+       "contribution": "Career Guidance Session, Mentoring Juniors, Food Distribution, Health Camp Support"
+      },
+      {
+       "id": "98063",
+       "me": false,
+       "city": "Madurai",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 352,
+       "category": "community",
+       "contribution": "Food Distribution, Awareness Campaign"
+      },
+      {
+       "id": "51387",
+       "me": false,
+       "city": "Chennai",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 352,
+       "category": "environment",
+       "contribution": "Beach Clean-up, Tutoring, Tree Plantation"
+      },
+      {
+       "id": "59721",
+       "me": false,
+       "city": "Erode",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 352,
+       "category": "environment",
+       "contribution": "Career Guidance Session, Fundraising Event, Tree Plantation, Beach Clean-up"
+      },
+      {
+       "id": "06554",
+       "me": false,
+       "city": "Salem",
+       "role": "Coordinator",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 343,
+       "category": "environment",
+       "contribution": "Beach Clean-up, Digital Literacy Class, Food Distribution"
+      },
+      {
+       "id": "62986",
+       "me": false,
+       "city": "Coimbatore",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 339,
+       "category": "education",
+       "contribution": "Library Setup, Tutoring"
+      },
+      {
+       "id": "14286",
+       "me": false,
+       "city": "Madurai",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 335,
+       "category": "education",
+       "contribution": "Food Distribution, Health Camp Support, Digital Literacy Class"
+      },
+      {
+       "id": "53278",
+       "me": false,
+       "city": "Nagercoil",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 333,
+       "category": "education",
+       "contribution": "Health Camp Support, Mentoring Juniors, Fundraising Event"
+      },
+      {
+       "id": "82556",
+       "me": false,
+       "city": "Tiruchirappalli",
+       "role": "Mentor",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 333,
+       "category": "education",
+       "contribution": "Tutoring, Blood Donation Drive"
+      },
+      {
+       "id": "95378",
+       "me": false,
+       "city": "Madurai",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 327,
+       "category": "education",
+       "contribution": "Library Setup, Awareness Campaign, Digital Literacy Class"
+      },
+      {
+       "id": "27773",
+       "me": false,
+       "city": "Nagercoil",
+       "role": "Student",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 325,
+       "category": "environment",
+       "contribution": "Beach Clean-up, Fundraising Event, Food Distribution"
+      },
+      {
+       "id": "53578",
+       "me": false,
+       "city": "Kanchipuram",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 324,
+       "category": "environment",
+       "contribution": "Fundraising Event, Beach Clean-up, Blood Donation Drive"
+      },
+      {
+       "id": "93717",
+       "me": false,
+       "city": "Kanchipuram",
+       "role": "Alumni Volunteer",
+       "hours": 0,
+       "weekly": 0,
+       "allTime": 324,
+       "category": "education",
+       "contribution": "Library Setup, Awareness Campaign, Fundraising Event, Health Camp Support, Food Distribution"
+      }
+     ]
+    },
+    "history": [],
+    "student": {
+     "name": "Test Admin",
+     "year": "",
+     "email": "admin@example.com",
+     "phone": null,
+     "college": "",
+     "category": "Volunteer",
+     "available": true,
+     "firstName": "Test",
+     "isStudent": false,
+     "maatramId": "VOL-664C6F",
+     "activities": [],
+     "department": "",
+     "recognition": "",
+     "academicPeriod": "",
+     "nativeLocation": "",
+     "collegeLocation": ""
+    },
+    "attended": [],
+    "fairTurn": {
+     "history": [],
+     "myCredits": 0,
+     "waitlists": {},
+     "myLastServed": "Not yet"
+    },
+    "communities": [
+     {
+      "id": "palm-seeds",
+      "name": "Palm Plantation Team",
+      "image": "/assets/additional/planting-clean.jpg",
+      "active": "Active Today, 11:13 PM",
+      "eventId": "palm-seeds",
+      "members": 2,
+      "category": "Environment"
+     },
+     {
+      "id": "physical-verification",
+      "name": "Physical Verification Team",
+      "image": "/assets/additional/verification-team.jpg",
+      "active": "New community",
+      "eventId": "physical-verification",
+      "members": 2,
+      "category": "Physical Verification"
+     },
+     {
+      "id": "campus-cleanup",
+      "name": "School Visit Team",
+      "image": "/assets/additional/cleanup.jpg",
+      "active": "New community",
+      "eventId": "campus-cleanup",
+      "members": 0,
+      "category": "School Visits"
+     },
+     {
+      "id": "mock-interviews",
+      "name": "Mock Interview Team",
+      "image": "/assets/additional/interview.jpg",
+      "active": "New community",
+      "eventId": "mock-interviews",
+      "members": 0,
+      "category": "Mock Interviews"
+     }
+    ],
+    "certificates": [],
+    "notifications": [
+     {
+      "id": 5,
+      "link": "/admin/community/palm-seeds",
+      "read": false,
+      "text": "Urgent issue at Palm Seeds Plantation: Loose wire near the gate",
+      "time": "Today, 11:13 PM"
+     }
+    ],
+    "opportunities": [
+     {
+      "id": "palm-seeds",
+      "lat": 13,
+      "lng": 80,
+      "date": "Dec 13",
+      "name": "Palm Seeds Plantation",
+      "tags": [
+       "environment",
+       "sustainability"
+      ],
+      "time": "10:13 PM – 2:13 AM",
+      "guide": {
+       "email": "",
+       "phone": "",
+       "purpose": "To plant palm seeds, restore green cover, improve biodiversity and promote environmental sustainability within our community.",
+       "schedule": [
+        {
+         "time": "15 min before",
+         "label": "Reporting & Registration"
+        },
+        {
+         "time": "09:00",
+         "label": "Event Briefing"
+        },
+        {
+         "time": "12:00",
+         "label": "Wrap-up"
+        }
+       ],
+       "contactName": "Maatram Foundation",
+       "contactRole": "Event Coordinator",
+       "preparation": "Wear comfortable, full-sleeve clothes and closed shoes.\nCarry a reusable water bottle.\nBring a cap, sunscreen and personal essentials if needed.",
+       "responsibilities": "Participate in the plantation activity at the assigned location.\nFollow safety and environmental guidelines.\nWork collaboratively with the event team.\nEnsure the planted area is kept clean."
+      },
+      "image": "/assets/additional/planting-clean.jpg",
+      "endsAt": "2026-12-13T20:43:19.755+00:00",
+      "joined": 2,
+      "needed": 50,
+      "radius": 300,
+      "status": "Ongoing",
+      "capacity": 50,
+      "category": "Environment",
+      "fullDate": "Dec 13, 2026",
+      "location": "Chembarambakkam Lake Bund",
+      "startsAt": "2026-12-13T16:43:19.755+00:00",
+      "trending": true,
+      "registered": 2,
+      "description": "Plant today for a greener tomorrow.",
+      "fullLocation": "Chembarambakkam Lake Bund, Chennai, Tamil Nadu"
+     },
+     {
+      "id": "physical-verification",
+      "lat": 11.0183,
+      "lng": 76.9725,
+      "date": "Dec 23",
+      "name": "Physical Verification",
+      "tags": [
+       "verification"
+      ],
+      "time": "10:00 AM – 4:00 PM",
+      "guide": {
+       "email": "",
+       "phone": "",
+       "purpose": "To meet applicants at home and confirm their details, so support reaches the students who need it most.",
+       "schedule": [
+        {
+         "time": "15 min before",
+         "label": "Reporting & Registration"
+        },
+        {
+         "time": "10:00",
+         "label": "Event Briefing"
+        },
+        {
+         "time": "16:00",
+         "label": "Wrap-up"
+        }
+       ],
+       "contactName": "Maatram Foundation",
+       "contactRole": "Event Coordinator",
+       "preparation": "Carry your Maatram ID card.\nKeep your phone charged for photos and location.\nWear neat, modest clothing.",
+       "responsibilities": "Visit the applicants assigned to you.\nRecord what you see accurately and respectfully.\nKeep every family detail confidential."
+      },
+      "image": "/assets/additional/verification-team.jpg",
+      "endsAt": "2026-12-23T10:30:00+00:00",
+      "joined": 2,
+      "needed": 25,
+      "radius": 300,
+      "status": "Upcoming",
+      "capacity": 25,
+      "category": "Physical Verification",
+      "fullDate": "Dec 23, 2026",
+      "location": "Gandhipuram",
+      "startsAt": "2026-12-23T04:30:00+00:00",
+      "trending": false,
+      "registered": 2,
+      "description": "Help the Maatram team verify and support our students.",
+      "fullLocation": "Gandhipuram, Coimbatore, Tamil Nadu"
+     },
+     {
+      "id": "campus-cleanup",
+      "lat": 10.9386,
+      "lng": 76.956,
+      "date": "Dec 27",
+      "name": "Campus Clean-up Drive",
+      "tags": [
+       "cleanup"
+      ],
+      "time": "8:00 AM – 11:00 AM",
+      "guide": {
+       "email": "",
+       "phone": "",
+       "purpose": "To keep the campus clean and show students how small habits add up.",
+       "schedule": [
+        {
+         "time": "15 min before",
+         "label": "Reporting & Registration"
+        },
+        {
+         "time": "08:00",
+         "label": "Event Briefing"
+        },
+        {
+         "time": "11:00",
+         "label": "Wrap-up"
+        }
+       ],
+       "contactName": "Maatram Foundation",
+       "contactRole": "Event Coordinator",
+       "preparation": "Wear closed shoes and old clothes.\nCarry a reusable water bottle.",
+       "responsibilities": "Collect and sort waste in your assigned area.\nUse the gloves and bags provided.\nHelp classmates take part."
+      },
+      "image": "/assets/additional/cleanup.jpg",
+      "endsAt": "2026-12-27T05:30:00+00:00",
+      "joined": 0,
+      "needed": 40,
+      "radius": 300,
+      "status": "Upcoming",
+      "capacity": 40,
+      "category": "School Visits",
+      "fullDate": "Dec 27, 2026",
+      "location": "Sri Krishna College of Engineering and Technology",
+      "startsAt": "2026-12-27T02:30:00+00:00",
+      "trending": false,
+      "registered": 0,
+      "description": "Together, keep our campus clean and green.",
+      "fullLocation": "Sri Krishna College of Engineering and Technology, Coimbatore, Tamil Nadu"
+     },
+     {
+      "id": "mock-interviews",
+      "lat": 13.0418,
+      "lng": 80.2341,
+      "date": "Dec 30",
+      "name": "Mock Interview Panel",
+      "tags": [
+       "interviews"
+      ],
+      "time": "10:00 AM – 1:00 PM",
+      "guide": {
+       "email": "",
+       "phone": "",
+       "purpose": "To give shortlisted students realistic interview practice and useful feedback.",
+       "schedule": [
+        {
+         "time": "15 min before",
+         "label": "Reporting & Registration"
+        },
+        {
+         "time": "10:00",
+         "label": "Event Briefing"
+        },
+        {
+         "time": "13:00",
+         "label": "Wrap-up"
+        }
+       ],
+       "contactName": "Maatram Foundation",
+       "contactRole": "Event Coordinator",
+       "preparation": "Read the interview guide beforehand.\nArrive 20 minutes early for the briefing.",
+       "responsibilities": "Interview the students assigned to you.\nGive specific, encouraging feedback.\nFill in the score sheet for each student."
+      },
+      "image": "/assets/additional/interview.jpg",
+      "endsAt": "2026-12-30T07:30:00+00:00",
+      "joined": 0,
+      "needed": 15,
+      "radius": 300,
+      "status": "Upcoming",
+      "capacity": 15,
+      "category": "Mock Interviews",
+      "fullDate": "Dec 30, 2026",
+      "location": "T. Nagar",
+      "startsAt": "2026-12-30T04:30:00+00:00",
+      "trending": false,
+      "registered": 0,
+      "description": "Interview shortlisted students and help them walk in confident.",
+      "fullLocation": "T. Nagar, Chennai, Tamil Nadu"
+     }
+    ],
+    "registrations": {}
+   },
+   "admin_snapshot": {
+    "me": {
+     "name": "Test Admin",
+     "role": "admin",
+     "phone": "",
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "college": "",
+     "location": "",
+     "base_hours": 0,
+     "maatram_id": "VOL-664C6F",
+     "base_events": 0,
+     "member_type": "Volunteer"
+    },
+    "months": [
+     "Jan",
+     "Feb",
+     "Mar",
+     "Apr",
+     "May",
+     "Jun",
+     "Jul",
+     "Aug",
+     "Sep",
+     "Oct",
+     "Nov",
+     "Dec"
+    ],
+    "colleges": [
+     {
+      "hours": 12997,
+      "college": "Presidency College",
+      "volunteers": 200
+     },
+     {
+      "hours": 13449,
+      "college": "NIT Tiruchirappalli",
+      "volunteers": 211
+     },
+     {
+      "hours": 13516,
+      "college": "Madras Christian College",
+      "volunteers": 226
+     },
+     {
+      "hours": 13771,
+      "college": "SSN College of Engineering",
+      "volunteers": 215
+     },
+     {
+      "hours": 13838,
+      "college": "Anna University",
+      "volunteers": 217
+     },
+     {
+      "hours": 14363,
+      "college": "Thiagarajar College of Engineering",
+      "volunteers": 223
+     },
+     {
+      "hours": 14591,
+      "college": "Madurai Kamaraj University",
+      "volunteers": 233
+     },
+     {
+      "hours": 14598,
+      "college": "Stella Maris College",
+      "volunteers": 226
+     },
+     {
+      "hours": 14617,
+      "college": "Sri Krishna College",
+      "volunteers": 243
+     },
+     {
+      "hours": 14897,
+      "college": "PSG College of Technology",
+      "volunteers": 221
+     }
+    ],
+    "inactive": [
+     {
+      "last": "No activity yet",
+      "name": "Priya T",
+      "college": "Bharathiar University"
+     },
+     {
+      "last": "No activity yet",
+      "name": "Manikandan T",
+      "college": "Bharathiar University"
+     },
+     {
+      "last": "No activity yet",
+      "name": "Lakshmi C",
+      "college": "Madras Christian College"
+     },
+     {
+      "last": "No activity yet",
+      "name": "Kavya J",
+      "college": "Anna University"
+     },
+     {
+      "last": "No activity yet",
+      "name": "Divya R",
+      "college": "VIT Vellore"
+     },
+     {
+      "last": "No activity yet",
+      "name": "Bharath L",
+      "college": "VIT Vellore"
+     },
+     {
+      "last": "No activity yet",
+      "name": "Bharath L",
+      "college": "Anna University"
+     },
+     {
+      "last": "No activity yet",
+      "name": "Prakash J",
+      "college": "Madras Christian College"
+     }
+    ],
+    "topAlumni": [
+     {
+      "name": "Sathish V",
+      "rank": 1,
+      "badge": "Recognized",
+      "batch": "—",
+      "hours": 396,
+      "college": "Madurai Kamaraj University",
+      "eventsLed": 3
+     },
+     {
+      "name": "Anitha D",
+      "rank": 2,
+      "badge": "Recognized",
+      "batch": "—",
+      "hours": 379,
+      "college": "PSG College of Technology",
+      "eventsLed": 3
+     },
+     {
+      "name": "Ajith K",
+      "rank": 3,
+      "badge": "Recognized",
+      "batch": "—",
+      "hours": 377,
+      "college": "Presidency College",
+      "eventsLed": 3
+     },
+     {
+      "name": "Deepika D",
+      "rank": 4,
+      "badge": "Recognized",
+      "batch": "—",
+      "hours": 355,
+      "college": "Loyola College",
+      "eventsLed": 4
+     },
+     {
+      "name": "Swetha P",
+      "rank": 5,
+      "badge": "Recognized",
+      "batch": "—",
+      "hours": 352,
+      "college": "Kumaraguru College",
+      "eventsLed": 4
+     },
+     {
+      "name": "Keerthana R",
+      "rank": 6,
+      "badge": "Verify Pending",
+      "batch": "—",
+      "hours": 339,
+      "college": "PSG College of Technology",
+      "eventsLed": 2
+     },
+     {
+      "name": "Saravanan T",
+      "rank": 7,
+      "badge": "Recognized",
+      "batch": "—",
+      "hours": 324,
+      "college": "NIT Tiruchirappalli",
+      "eventsLed": 3
+     },
+     {
+      "name": "Kowsalya N",
+      "rank": 8,
+      "badge": "Recognized",
+      "batch": "—",
+      "hours": 324,
+      "college": "Stella Maris College",
+      "eventsLed": 5
+     },
+     {
+      "name": "Senthil V",
+      "rank": 9,
+      "badge": "Recognized",
+      "batch": "—",
+      "hours": 293,
+      "college": "Coimbatore Institute of Technology",
+      "eventsLed": 3
+     },
+     {
+      "name": "Ishwarya C",
+      "rank": 10,
+      "badge": "Recognized",
+      "batch": "—",
+      "hours": 276,
+      "college": "Madurai Kamaraj University",
+      "eventsLed": 4
+     }
+    ],
+    "adminStats": {
+     "pending": 2,
+     "verified": 2,
+     "registered": 2,
+     "activeEvents": 4,
+     "newEventsWeek": 4,
+     "newVolunteersWeek": 2
+    },
+    "broadcasts": [],
+    "categories": [],
+    "adminEvents": [
+     {
+      "id": "palm-seeds",
+      "lat": 13,
+      "lng": 80,
+      "date": "Dec 13, 2026",
+      "name": "Palm Seeds Plantation",
+      "tags": [
+       "environment",
+       "sustainability"
+      ],
+      "time": "10:13 PM – 2:13 AM",
+      "guide": {
+       "email": "",
+       "phone": "",
+       "purpose": "To plant palm seeds, restore green cover, improve biodiversity and promote environmental sustainability within our community.",
+       "schedule": [
+        {
+         "time": "15 min before",
+         "label": "Reporting & Registration"
+        },
+        {
+         "time": "09:00",
+         "label": "Event Briefing"
+        },
+        {
+         "time": "12:00",
+         "label": "Wrap-up"
+        }
+       ],
+       "contactName": "Maatram Foundation",
+       "contactRole": "Event Coordinator",
+       "preparation": "Wear comfortable, full-sleeve clothes and closed shoes.\nCarry a reusable water bottle.\nBring a cap, sunscreen and personal essentials if needed.",
+       "responsibilities": "Participate in the plantation activity at the assigned location.\nFollow safety and environmental guidelines.\nWork collaboratively with the event team.\nEnsure the planted area is kept clean."
+      },
+      "image": "/assets/additional/planting-clean.jpg",
+      "endsAt": "2026-12-13T20:43:19.755+00:00",
+      "joined": 2,
+      "needed": 50,
+      "radius": 300,
+      "status": "Ongoing",
+      "capacity": 50,
+      "category": "Environment",
+      "fullDate": "Dec 13, 2026",
+      "location": "Chembarambakkam Lake Bund, Chennai, TN",
+      "startsAt": "2026-12-13T16:43:19.755+00:00",
+      "trending": true,
+      "registered": 2,
+      "description": "Plant today for a greener tomorrow.",
+      "fullLocation": "Chembarambakkam Lake Bund, Chennai, Tamil Nadu"
+     },
+     {
+      "id": "physical-verification",
+      "lat": 11.0183,
+      "lng": 76.9725,
+      "date": "Dec 23, 2026",
+      "name": "Physical Verification",
+      "tags": [
+       "verification"
+      ],
+      "time": "10:00 AM – 4:00 PM",
+      "guide": {
+       "email": "",
+       "phone": "",
+       "purpose": "To meet applicants at home and confirm their details, so support reaches the students who need it most.",
+       "schedule": [
+        {
+         "time": "15 min before",
+         "label": "Reporting & Registration"
+        },
+        {
+         "time": "10:00",
+         "label": "Event Briefing"
+        },
+        {
+         "time": "16:00",
+         "label": "Wrap-up"
+        }
+       ],
+       "contactName": "Maatram Foundation",
+       "contactRole": "Event Coordinator",
+       "preparation": "Carry your Maatram ID card.\nKeep your phone charged for photos and location.\nWear neat, modest clothing.",
+       "responsibilities": "Visit the applicants assigned to you.\nRecord what you see accurately and respectfully.\nKeep every family detail confidential."
+      },
+      "image": "/assets/additional/verification-team.jpg",
+      "endsAt": "2026-12-23T10:30:00+00:00",
+      "joined": 2,
+      "needed": 25,
+      "radius": 300,
+      "status": "Upcoming",
+      "capacity": 25,
+      "category": "Physical Verification",
+      "fullDate": "Dec 23, 2026",
+      "location": "Gandhipuram, Coimbatore, TN",
+      "startsAt": "2026-12-23T04:30:00+00:00",
+      "trending": false,
+      "registered": 2,
+      "description": "Help the Maatram team verify and support our students.",
+      "fullLocation": "Gandhipuram, Coimbatore, Tamil Nadu"
+     },
+     {
+      "id": "campus-cleanup",
+      "lat": 10.9386,
+      "lng": 76.956,
+      "date": "Dec 27, 2026",
+      "name": "Campus Clean-up Drive",
+      "tags": [
+       "cleanup"
+      ],
+      "time": "8:00 AM – 11:00 AM",
+      "guide": {
+       "email": "",
+       "phone": "",
+       "purpose": "To keep the campus clean and show students how small habits add up.",
+       "schedule": [
+        {
+         "time": "15 min before",
+         "label": "Reporting & Registration"
+        },
+        {
+         "time": "08:00",
+         "label": "Event Briefing"
+        },
+        {
+         "time": "11:00",
+         "label": "Wrap-up"
+        }
+       ],
+       "contactName": "Maatram Foundation",
+       "contactRole": "Event Coordinator",
+       "preparation": "Wear closed shoes and old clothes.\nCarry a reusable water bottle.",
+       "responsibilities": "Collect and sort waste in your assigned area.\nUse the gloves and bags provided.\nHelp classmates take part."
+      },
+      "image": "/assets/additional/cleanup.jpg",
+      "endsAt": "2026-12-27T05:30:00+00:00",
+      "joined": 0,
+      "needed": 40,
+      "radius": 300,
+      "status": "Upcoming",
+      "capacity": 40,
+      "category": "School Visits",
+      "fullDate": "Dec 27, 2026",
+      "location": "Sri Krishna College of Engineering and Technology, Coimbatore, TN",
+      "startsAt": "2026-12-27T02:30:00+00:00",
+      "trending": false,
+      "registered": 0,
+      "description": "Together, keep our campus clean and green.",
+      "fullLocation": "Sri Krishna College of Engineering and Technology, Coimbatore, Tamil Nadu"
+     },
+     {
+      "id": "mock-interviews",
+      "lat": 13.0418,
+      "lng": 80.2341,
+      "date": "Dec 30, 2026",
+      "name": "Mock Interview Panel",
+      "tags": [
+       "interviews"
+      ],
+      "time": "10:00 AM – 1:00 PM",
+      "guide": {
+       "email": "",
+       "phone": "",
+       "purpose": "To give shortlisted students realistic interview practice and useful feedback.",
+       "schedule": [
+        {
+         "time": "15 min before",
+         "label": "Reporting & Registration"
+        },
+        {
+         "time": "10:00",
+         "label": "Event Briefing"
+        },
+        {
+         "time": "13:00",
+         "label": "Wrap-up"
+        }
+       ],
+       "contactName": "Maatram Foundation",
+       "contactRole": "Event Coordinator",
+       "preparation": "Read the interview guide beforehand.\nArrive 20 minutes early for the briefing.",
+       "responsibilities": "Interview the students assigned to you.\nGive specific, encouraging feedback.\nFill in the score sheet for each student."
+      },
+      "image": "/assets/additional/interview.jpg",
+      "endsAt": "2026-12-30T07:30:00+00:00",
+      "joined": 0,
+      "needed": 15,
+      "radius": 300,
+      "status": "Upcoming",
+      "capacity": 15,
+      "category": "Mock Interviews",
+      "fullDate": "Dec 30, 2026",
+      "location": "T. Nagar, Chennai, TN",
+      "startsAt": "2026-12-30T04:30:00+00:00",
+      "trending": false,
+      "registered": 0,
+      "description": "Interview shortlisted students and help them walk in confident.",
+      "fullLocation": "T. Nagar, Chennai, Tamil Nadu"
+     }
+    ],
+    "communities": [
+     {
+      "id": "palm-seeds",
+      "lat": 13,
+      "lng": 80,
+      "logo": "/assets/communities/logo-sangamam.jpeg",
+      "name": "Palm Plantation Team",
+      "eventId": "palm-seeds",
+      "members": 2,
+      "tagline": "Together for a Better Tomorrow",
+      "category": "Environment",
+      "eventDate": "Dec 13, 2026",
+      "eventName": "Palm Seeds Plantation",
+      "eventTime": "10:13 PM – 2:13 AM",
+      "description": "Plant today for a greener tomorrow.",
+      "eventRadius": "300 meters",
+      "eventStatus": "Live",
+      "unreadCount": 0,
+      "pendingFunds": 1,
+      "eventLocation": "Chembarambakkam Lake Bund, Chennai, Tamil Nadu",
+      "pendingProofs": 1,
+      "attendanceOpen": true,
+      "recentActivity": "Active Today, 11:13 PM",
+      "activeVolunteers": 1
+     },
+     {
+      "id": "physical-verification",
+      "lat": 11.0183,
+      "lng": 76.9725,
+      "logo": "/assets/communities/logo-bgv.jpeg",
+      "name": "Physical Verification Team",
+      "eventId": "physical-verification",
+      "members": 2,
+      "tagline": "Together for a Better Tomorrow",
+      "category": "Physical Verification",
+      "eventDate": "Dec 23, 2026",
+      "eventName": "Physical Verification",
+      "eventTime": "10:00 AM – 4:00 PM",
+      "description": "Help the Maatram team verify and support our students.",
+      "eventRadius": "300 meters",
+      "eventStatus": "Upcoming",
+      "unreadCount": 0,
+      "pendingFunds": 0,
+      "eventLocation": "Gandhipuram, Coimbatore, Tamil Nadu",
+      "pendingProofs": 0,
+      "attendanceOpen": false,
+      "recentActivity": "No messages yet",
+      "activeVolunteers": 0
+     },
+     {
+      "id": "campus-cleanup",
+      "lat": 10.9386,
+      "lng": 76.956,
+      "logo": "/assets/communities/logo-school-visits.jpg",
+      "name": "School Visit Team",
+      "eventId": "campus-cleanup",
+      "members": 0,
+      "tagline": "Together for a Better Tomorrow",
+      "category": "School Visits",
+      "eventDate": "Dec 27, 2026",
+      "eventName": "Campus Clean-up Drive",
+      "eventTime": "8:00 AM – 11:00 AM",
+      "description": "Together, keep our campus clean and green.",
+      "eventRadius": "300 meters",
+      "eventStatus": "Upcoming",
+      "unreadCount": 0,
+      "pendingFunds": 0,
+      "eventLocation": "Sri Krishna College of Engineering and Technology, Coimbatore, Tamil Nadu",
+      "pendingProofs": 0,
+      "attendanceOpen": false,
+      "recentActivity": "No messages yet",
+      "activeVolunteers": 0
+     },
+     {
+      "id": "mock-interviews",
+      "lat": 13.0418,
+      "lng": 80.2341,
+      "logo": "/assets/communities/logo-mock-interviews.jpg",
+      "name": "Mock Interview Team",
+      "eventId": "mock-interviews",
+      "members": 0,
+      "tagline": "Together for a Better Tomorrow",
+      "category": "Mock Interviews",
+      "eventDate": "Dec 30, 2026",
+      "eventName": "Mock Interview Panel",
+      "eventTime": "10:00 AM – 1:00 PM",
+      "description": "Interview shortlisted students and help them walk in confident.",
+      "eventRadius": "300 meters",
+      "eventStatus": "Upcoming",
+      "unreadCount": 0,
+      "pendingFunds": 0,
+      "eventLocation": "T. Nagar, Chennai, Tamil Nadu",
+      "pendingProofs": 0,
+      "attendanceOpen": false,
+      "recentActivity": "No messages yet",
+      "activeVolunteers": 0
+     }
+    ],
+    "fundedTotal": 0,
+    "monthlyHours": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "monthlyEvents": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "monthlyFunded": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "notifications": [
+     {
+      "link": "/admin/community/palm-seeds",
+      "read": false,
+      "text": "Urgent issue at Palm Seeds Plantation: Loose wire near the gate",
+      "time": "Today, 11:13 PM"
+     }
+    ],
+    "pendingActions": [
+     {
+      "id": "proofs",
+      "sub": "Across all events",
+      "icon": "image",
+      "count": 1,
+      "title": "Proofs to Verify"
+     },
+     {
+      "id": "funds",
+      "sub": "Total ₹121",
+      "icon": "rupee",
+      "count": 1,
+      "title": "Fund Requests to Approve"
+     },
+     {
+      "id": "attendance",
+      "sub": "Events in progress",
+      "icon": "attendance",
+      "count": 1,
+      "title": "Attendance to Review"
+     },
+     {
+      "id": "profiles",
+      "sub": "Awaiting verification",
+      "icon": "profile",
+      "count": 0,
+      "title": "Other Volunteer Profiles"
+     }
+    ],
+    "completedEvents": 0,
+    "topContributors": [
+     {
+      "name": "Lakshmi L",
+      "rank": 1,
+      "year": "Student",
+      "hours": 392,
+      "college": "Thiagarajar College of Engineering"
+     },
+     {
+      "name": "Swetha M",
+      "rank": 2,
+      "year": "Student",
+      "hours": 389,
+      "college": "Anna University"
+     },
+     {
+      "name": "Bharath S",
+      "rank": 3,
+      "year": "Student",
+      "hours": 381,
+      "college": "VIT Vellore"
+     },
+     {
+      "name": "Revathi D",
+      "rank": 4,
+      "year": "Student",
+      "hours": 375,
+      "college": "Madras Christian College"
+     },
+     {
+      "name": "Aravind G",
+      "rank": 5,
+      "year": "Student",
+      "hours": 368,
+      "college": "Bharathiar University"
+     },
+     {
+      "name": "Kowsalya V",
+      "rank": 6,
+      "year": "Student",
+      "hours": 368,
+      "college": "PSG College of Technology"
+     },
+     {
+      "name": "Senthil D",
+      "rank": 7,
+      "year": "Student",
+      "hours": 352,
+      "college": "Presidency College"
+     },
+     {
+      "name": "Arun N",
+      "rank": 8,
+      "year": "Student",
+      "hours": 352,
+      "college": "Sri Krishna College"
+     },
+     {
+      "name": "Meena R",
+      "rank": 9,
+      "year": "Student",
+      "hours": 335,
+      "college": "VIT Vellore"
+     },
+     {
+      "name": "Gayathri T",
+      "rank": 10,
+      "year": "Student",
+      "hours": 333,
+      "college": "Anna University"
+     },
+     {
+      "name": "Ishwarya J",
+      "rank": 11,
+      "year": "Student",
+      "hours": 327,
+      "college": "SSN College of Engineering"
+     },
+     {
+      "name": "Saravanan P",
+      "rank": 12,
+      "year": "Student",
+      "hours": 325,
+      "college": "NIT Tiruchirappalli"
+     },
+     {
+      "name": "Meena D",
+      "rank": 13,
+      "year": "Student",
+      "hours": 317,
+      "college": "Loyola College"
+     },
+     {
+      "name": "Sanjai V",
+      "rank": 14,
+      "year": "Student",
+      "hours": 311,
+      "college": "Kumaraguru College"
+     },
+     {
+      "name": "Murugan M",
+      "rank": 15,
+      "year": "Student",
+      "hours": 299,
+      "college": "Bharathiar University"
+     },
+     {
+      "name": "Anitha B",
+      "rank": 16,
+      "year": "Student",
+      "hours": 293,
+      "college": "Loyola College"
+     },
+     {
+      "name": "Sathish D",
+      "rank": 17,
+      "year": "Student",
+      "hours": 291,
+      "college": "Thiagarajar College of Engineering"
+     },
+     {
+      "name": "Bharath C",
+      "rank": 18,
+      "year": "Student",
+      "hours": 291,
+      "college": "Madurai Kamaraj University"
+     },
+     {
+      "name": "Lakshmi T",
+      "rank": 19,
+      "year": "Student",
+      "hours": 284,
+      "college": "Presidency College"
+     },
+     {
+      "name": "Surya N",
+      "rank": 20,
+      "year": "Student",
+      "hours": 284,
+      "college": "NIT Tiruchirappalli"
+     },
+     {
+      "name": "Bharath M",
+      "rank": 21,
+      "year": "Student",
+      "hours": 282,
+      "college": "Bharathiar University"
+     },
+     {
+      "name": "Divya B",
+      "rank": 22,
+      "year": "Student",
+      "hours": 273,
+      "college": "SSN College of Engineering"
+     },
+     {
+      "name": "Meena A",
+      "rank": 23,
+      "year": "Student",
+      "hours": 259,
+      "college": "Sri Krishna College"
+     },
+     {
+      "name": "Gayathri A",
+      "rank": 24,
+      "year": "Student",
+      "hours": 256,
+      "college": "Kumaraguru College"
+     },
+     {
+      "name": "Aravind D",
+      "rank": 25,
+      "year": "Student",
+      "hours": 248,
+      "college": "Stella Maris College"
+     },
+     {
+      "name": "Abinaya P",
+      "rank": 26,
+      "year": "Student",
+      "hours": 247,
+      "college": "Madurai Kamaraj University"
+     },
+     {
+      "name": "Ishwarya D",
+      "rank": 27,
+      "year": "Student",
+      "hours": 243,
+      "college": "Loyola College"
+     },
+     {
+      "name": "Divya N",
+      "rank": 28,
+      "year": "Student",
+      "hours": 242,
+      "college": "VIT Vellore"
+     },
+     {
+      "name": "Naveen R",
+      "rank": 29,
+      "year": "Student",
+      "hours": 234,
+      "college": "Coimbatore Institute of Technology"
+     },
+     {
+      "name": "Aravind D",
+      "rank": 30,
+      "year": "Student",
+      "hours": 212,
+      "college": "SSN College of Engineering"
+     }
+    ],
+    "volunteerCounts": {
+     "all": 4341,
+     "top": 120,
+     "hours": 218296,
+     "tier1": 2280,
+     "tier2": 757,
+     "tier3": 1304,
+     "active": 2,
+     "colleges": 16,
+     "volunteered": 3360,
+     "verification": 0,
+     "nonVolunteered": 981
+    }
+   },
+   "community_feed": [
+    {
+     "id": "1",
+     "date": "Dec 13",
+     "mine": false,
+     "role": "Volunteer",
+     "text": "Hello everyone",
+     "time": "11:12 PM",
+     "type": "text",
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Aravind B"
+    },
+    {
+     "id": "2",
+     "date": "Dec 13",
+     "mine": true,
+     "role": "Admin",
+     "text": "Please bring water",
+     "time": "11:12 PM",
+     "type": "announcement",
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": true,
+     "sender": "Test Admin",
+     "announcement": {
+      "title": "Reminder"
+     }
+    },
+    {
+     "id": "3",
+     "date": "Dec 13",
+     "mine": true,
+     "poll": {
+      "options": [
+       {
+        "id": "o1",
+        "text": "Morning",
+        "votes": 0
+       },
+       {
+        "id": "o2",
+        "text": "Evening",
+        "votes": 0
+       }
+      ],
+      "multiple": false,
+      "question": "Which shift?",
+      "userVoted": [],
+      "totalVotes": 0
+     },
+     "role": "Admin",
+     "text": "",
+     "time": "11:12 PM",
+     "type": "poll",
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Test Admin"
+    },
+    {
+     "id": "4",
+     "date": "Dec 13",
+     "mine": true,
+     "role": "Admin",
+     "text": "Short briefing",
+     "time": "11:12 PM",
+     "type": "meeting",
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Test Admin",
+     "meeting": {
+      "date": "Dec 14, 2026",
+      "link": "https://meet.example.com/abc",
+      "time": "9:00 AM – 9:30 AM",
+      "title": "Briefing"
+     }
+    },
+    {
+     "id": "5",
+     "date": "Dec 13",
+     "mine": true,
+     "role": "Admin",
+     "text": "Main gate",
+     "time": "11:12 PM",
+     "type": "location",
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Test Admin",
+     "location": {
+      "lat": 13,
+      "lng": 80,
+      "name": "Test Garden"
+     }
+    },
+    {
+     "id": "6",
+     "date": "Dec 13",
+     "mine": false,
+     "role": "Volunteer",
+     "text": "Our team",
+     "time": "11:13 PM",
+     "type": "media",
+     "media": {
+      "name": "p.png",
+      "path": "88acbb25-cf9f-4a07-a090-46b6b45cd203/p.png",
+      "size": 2048,
+      "duration": "0:04"
+     },
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Aravind B"
+    },
+    {
+     "id": "7",
+     "date": "Dec 13",
+     "mine": false,
+     "role": "Volunteer",
+     "text": "",
+     "time": "11:13 PM",
+     "type": "voice",
+     "voice": {
+      "name": "v.m4a",
+      "path": "88acbb25-cf9f-4a07-a090-46b6b45cd203/v.m4a",
+      "size": 2048,
+      "duration": "0:04"
+     },
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Aravind B"
+    },
+    {
+     "id": "8",
+     "date": "Dec 13",
+     "file": {
+      "name": "plan.pdf",
+      "path": "88acbb25-cf9f-4a07-a090-46b6b45cd203/plan.pdf",
+      "size": 2048,
+      "duration": "0:04"
+     },
+     "mine": false,
+     "role": "Volunteer",
+     "text": "",
+     "time": "11:13 PM",
+     "type": "file",
+     "avatar": "/assets/dashboard/avatar-generic.png",
+     "pinned": false,
+     "sender": "Aravind B"
+    }
+   ],
+   "admin_event_desk": {
+    "funds": [
+     {
+      "id": "1001",
+      "payTo": "student@upi",
+      "amount": 120.5,
+      "avatar": "/assets/dashboard/avatar-generic.png",
+      "status": "pending",
+      "college": "Thiagarajar College of Engineering",
+      "payment": "UPI",
+      "purpose": "Bus fare",
+      "category": "Travel",
+      "receipts": [
+       "88acbb25-cf9f-4a07-a090-46b6b45cd203/bill.pdf"
+      ],
+      "maatramId": "MQ-2026-00001",
+      "description": "Bus to the site",
+      "studentName": "Aravind B",
+      "submittedAt": "Today, 11:13 PM",
+      "rejectionReason": ""
+     }
+    ],
+    "issues": [
+     {
+      "id": "REP-1001",
+      "time": "Today, 11:13 PM",
+      "category": "Safety",
+      "priority": "Urgent",
+      "description": "Loose wire near the gate",
+      "studentName": "Aravind B"
+     }
+    ],
+    "proofs": [
+     {
+      "id": "1001",
+      "gps": {
+       "accuracy": "5 meters",
+       "distance": "0m from target (Allowed: 300m)",
+       "latitude": "13° N",
+       "longitude": "80° E",
+       "timestamp": "13 Dec 2026 · 11:13:19 PM",
+       "locationName": "Test Garden",
+       "withinRadius": true
+      },
+      "avatar": "/assets/dashboard/avatar-generic.png",
+      "photos": [
+       {
+        "lat": 13,
+        "lng": 80,
+        "path": "88acbb25-cf9f-4a07-a090-46b6b45cd203/a.png",
+        "place": "Test Garden",
+        "takenAt": "2026-12-13T17:43:19.794Z",
+        "accuracy": 5
+       }
+      ],
+      "status": "pending",
+      "college": "Thiagarajar College of Engineering",
+      "maatramId": "MQ-2026-00001",
+      "proofType": "GPS Geotagged Photo",
+      "studentName": "Aravind B",
+      "submittedAt": "Today, 11:13 PM",
+      "studentNotes": "Planted ten seeds",
+      "rejectionReason": "",
+      "adminInstructions": "Photos must be taken at the event location.",
+      "resubmissionEligible": false
+     }
+    ],
+    "thanked": 0,
+    "feedback": [
+     {
+      "id": "1",
+      "avatar": "/assets/dashboard/avatar-generic.png",
+      "rating": 5,
+      "category": "Positive",
+      "maatramId": "MQ-2026-00001",
+      "isReviewed": false,
+      "studentName": "Aravind B",
+      "submittedAt": "Today, 11:13 PM",
+      "adminReplies": [],
+      "feedbackText": "Well organised [Teamwork]"
+     }
+    ],
+    "attendance": [
+     {
+      "id": "88acbb25-cf9f-4a07-a090-46b6b45cd203",
+      "phone": "+919876543210",
+      "avatar": "/assets/dashboard/avatar-generic.png",
+      "status": "Marked",
+      "college": "Thiagarajar College of Engineering",
+      "distance": 0,
+      "markedAt": "11:13 PM",
+      "eventDate": "Dec 13, 2026",
+      "maatramId": "MQ-2026-00001",
+      "studentName": "Aravind B",
+      "hoursContributed": "0 hrs"
+     },
+     {
+      "id": "ad6099dd-70f6-44d8-a01c-48cfce26169d",
+      "phone": "",
+      "avatar": "/assets/dashboard/avatar-generic.png",
+      "status": "Not Marked",
+      "college": "Stella Maris College",
+      "distance": null,
+      "markedAt": null,
+      "eventDate": "Dec 13, 2026",
+      "maatramId": "MQ-2026-00002",
+      "studentName": "Balaji K",
+      "hoursContributed": "0 hrs"
+     }
+    ]
+   },
+   "admin_audience": {
+    "audienceTiers": [
+     {
+      "tier": 1,
+      "count": 225,
+      "label": "Best match – nearby and experienced.",
+      "reachable": 0
+     },
+     {
+      "tier": 2,
+      "count": 868,
+      "label": "Good match – nearby or relevant experience.",
+      "reachable": 1
+     },
+     {
+      "tier": 3,
+      "count": 3248,
+      "label": "Wider reach – the rest of the community.",
+      "reachable": 1
+     }
+    ],
+    "matchingInsights": {
+     "location": 7,
+     "relevance": 25,
+     "experience": 77,
+     "availability": 100
+    }
+   },
+   "admin_students": {
+    "rows": [
+     {
+      "id": "MQ-2026-04284",
+      "org": "Thiagarajar College of Engineering",
+      "top": true,
+      "name": "Murugan L",
+      "year": null,
+      "email": null,
+      "hours": 399,
+      "phone": null,
+      "events": 3,
+      "status": "Admin",
+      "pending": false,
+      "location": "Salem",
+      "signedIn": false,
+      "activities": 3,
+      "department": null,
+      "recognition": "Recognized",
+      "volunteered": true,
+      "activityNames": [
+       "Beach Clean-up",
+       "Career Guidance Session",
+       "Food Distribution"
+      ]
+     },
+     {
+      "id": "MQ-2026-04267",
+      "org": "Madurai Kamaraj University",
+      "top": true,
+      "name": "Sathish V",
+      "year": null,
+      "email": null,
+      "hours": 396,
+      "phone": null,
+      "events": 3,
+      "status": "Alumni Volunteer",
+      "pending": false,
+      "location": "Tirunelveli",
+      "signedIn": false,
+      "activities": 3,
+      "department": null,
+      "recognition": "Recognized",
+      "volunteered": true,
+      "activityNames": [
+       "Tutoring",
+       "Health Camp Support",
+       "Mentoring Juniors"
+      ]
+     },
+     {
+      "id": "MQ-2026-04332",
+      "org": "Thiagarajar College of Engineering",
+      "top": true,
+      "name": "Lakshmi L",
+      "year": null,
+      "email": null,
+      "hours": 392,
+      "phone": null,
+      "events": 3,
+      "status": "Student",
+      "pending": false,
+      "location": "Madurai",
+      "signedIn": false,
+      "activities": 3,
+      "department": null,
+      "recognition": "Verify Pending",
+      "volunteered": true,
+      "activityNames": [
+       "Tree Plantation",
+       "Fundraising Event",
+       "Food Distribution"
+      ]
+     },
+     {
+      "id": "MQ-2026-04255",
+      "org": "Anna University",
+      "top": true,
+      "name": "Swetha M",
+      "year": null,
+      "email": null,
+      "hours": 389,
+      "phone": null,
+      "events": 3,
+      "status": "Student",
+      "pending": false,
+      "location": "Coimbatore",
+      "signedIn": false,
+      "activities": 3,
+      "department": null,
+      "recognition": "Verify Pending",
+      "volunteered": true,
+      "activityNames": [
+       "Health Camp Support",
+       "Fundraising Event",
+       "Blood Donation Drive"
+      ]
+     },
+     {
+      "id": "MQ-2026-04274",
+      "org": "VIT Vellore",
+      "top": true,
+      "name": "Ramesh L",
+      "year": null,
+      "email": null,
+      "hours": 388,
+      "phone": null,
+      "events": 3,
+      "status": "Coordinator",
+      "pending": false,
+      "location": "Vellore",
+      "signedIn": false,
+      "activities": 3,
+      "department": null,
+      "recognition": "Recognized",
+      "volunteered": true,
+      "activityNames": [
+       "Health Camp Support",
+       "Awareness Campaign",
+       "Tutoring"
+      ]
+     },
+     {
+      "id": "MQ-2026-04271",
+      "org": "Coimbatore Institute of Technology",
+      "top": true,
+      "name": "Pavithra N",
+      "year": null,
+      "email": null,
+      "hours": 385,
+      "phone": null,
+      "events": 3,
+      "status": "Coordinator",
+      "pending": false,
+      "location": "Vellore",
+      "signedIn": false,
+      "activities": 3,
+      "department": null,
+      "recognition": "Recognized",
+      "volunteered": true,
+      "activityNames": [
+       "Health Camp Support",
+       "Food Distribution",
+       "Career Guidance Session"
+      ]
+     },
+     {
+      "id": "MQ-2026-04277",
+      "org": "VIT Vellore",
+      "top": true,
+      "name": "Bharath S",
+      "year": null,
+      "email": null,
+      "hours": 381,
+      "phone": null,
+      "events": 2,
+      "status": "Student",
+      "pending": false,
+      "location": "Nagercoil",
+      "signedIn": false,
+      "activities": 2,
+      "department": null,
+      "recognition": "Recognized",
+      "volunteered": true,
+      "activityNames": [
+       "Awareness Campaign",
+       "Tutoring"
+      ]
+     },
+     {
+      "id": "MQ-2026-04246",
+      "org": "PSG College of Technology",
+      "top": true,
+      "name": "Anitha D",
+      "year": null,
+      "email": null,
+      "hours": 379,
+      "phone": null,
+      "events": 3,
+      "status": "Alumni Volunteer",
+      "pending": false,
+      "location": "Kanchipuram",
+      "signedIn": false,
+      "activities": 3,
+      "department": null,
+      "recognition": "Recognized",
+      "volunteered": true,
+      "activityNames": [
+       "Food Distribution",
+       "Awareness Campaign",
+       "Tutoring"
+      ]
+     },
+     {
+      "id": "MQ-2026-04286",
+      "org": "Presidency College",
+      "top": true,
+      "name": "Ajith K",
+      "year": null,
+      "email": null,
+      "hours": 377,
+      "phone": null,
+      "events": 3,
+      "status": "Alumni Volunteer",
+      "pending": false,
+      "location": "Vellore",
+      "signedIn": false,
+      "activities": 3,
+      "department": null,
+      "recognition": "Recognized",
+      "volunteered": true,
+      "activityNames": [
+       "Mentoring Juniors",
+       "Food Distribution",
+       "Tutoring"
+      ]
+     },
+     {
+      "id": "MQ-2026-04300",
+      "org": "Madras Christian College",
+      "top": true,
+      "name": "Revathi D",
+      "year": null,
+      "email": null,
+      "hours": 375,
+      "phone": null,
+      "events": 3,
+      "status": "Student",
+      "pending": false,
+      "location": "Karur",
+      "signedIn": false,
+      "activities": 3,
+      "department": null,
+      "recognition": "Recognized",
+      "volunteered": true,
+      "activityNames": [
+       "Digital Literacy Class",
+       "Food Distribution",
+       "Career Guidance Session"
+      ]
+     }
+    ],
+    "total": 3360
+   },
+   "admin_student": {
+    "id": "MQ-2026-00001",
+    "org": "Thiagarajar College of Engineering",
+    "name": "Aravind B",
+    "year": null,
+    "email": "student@example.com",
+    "hours": 83,
+    "phone": "+919876543210",
+    "events": 3,
+    "joined": "Dec 13, 2026",
+    "recent": [
+     {
+      "date": "Dec 23, 2026",
+      "name": "Physical Verification",
+      "image": "/assets/additional/verification-team.jpg",
+      "status": "Upcoming",
+      "location": "Gandhipuram"
+     },
+     {
+      "date": "Dec 13, 2026",
+      "name": "Palm Seeds Plantation",
+      "image": "/assets/additional/planting-clean.jpg",
+      "status": "Upcoming",
+      "location": "Chembarambakkam Lake Bund"
+     }
+    ],
+    "status": "Coordinator",
+    "location": "Dindigul",
+    "signedIn": true,
+    "available": true,
+    "activities": 3,
+    "department": null,
+    "recognition": "Not Recognized",
+    "volunteered": true,
+    "activityNames": [
+     "Awareness Campaign",
+     "Health Camp Support",
+     "Food Distribution"
+    ]
+   },
+   "admin_priority_passes": [
+    {
+     "id": 1,
+     "ref": "MTP-SV-KHH5KJ",
+     "date": "14 Dec 2026",
+     "name": "Aravind B",
+     "note": "",
+     "email": "student@example.com",
+     "phone": "+919876543210",
+     "score": 100,
+     "status": "registered",
+     "activity": "School Visit",
+     "location": "Salem",
+     "maatramId": "MQ-2026-00001"
+    }
+   ],
+   "my_adventures": {
+    "games": [
+     {
+      "id": "school_visit",
+      "title": "School Visit",
+      "status": "live",
+      "tagline": "Inspire young minds."
+     },
+     {
+      "id": "physical_verification",
+      "title": "Physical Verification",
+      "status": "soon",
+      "tagline": "Understand real stories."
+     },
+     {
+      "id": "admission_interview",
+      "title": "Admission Panel Interview",
+      "status": "soon",
+      "tagline": "Recognize potential."
+     },
+     {
+      "id": "palm_plantation",
+      "title": "Palm Plantation",
+      "status": "soon",
+      "tagline": "Grow a greener tomorrow."
+     },
+     {
+      "id": "mock_interview",
+      "title": "Mock Interview",
+      "status": "soon",
+      "tagline": "Build confidence."
+     },
+     {
+      "id": "sangamam",
+      "title": "Sangamam",
+      "status": "soon",
+      "tagline": "Celebrate together."
+     }
+    ],
+    "passes": {},
+    "progress": {},
+    "achievements": {}
+   }
+  }
+ }
+}

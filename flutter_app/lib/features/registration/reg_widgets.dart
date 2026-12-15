@@ -2,22 +2,23 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/backend/auth_store.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/utils/responsive.dart';
 import '../../shared/icons/lucide.dart';
 
-/// In-memory registration draft shared across the registration steps
-/// (port of `regDraft` in mock.ts — frontend only, session lifetime).
+/// In-memory registration draft shared across the registration steps. Nothing
+/// is sent until "Create Account".
 class RegDraft {
   static String? name;
   static String? mobile;
   static String? email;
+  static String? password;
   static String? photoPath;
-  static String? status;
-  static String? location;
-  static String? availability;
-  static String? file;
-  static String? response;
+  static UploadFile? photo;
+
+  /// Whether the last sign-up still needs its email confirmed.
+  static bool confirmEmail = false;
 }
 
 /// `.mq-regcard` — white card with a 4px yellow top border.

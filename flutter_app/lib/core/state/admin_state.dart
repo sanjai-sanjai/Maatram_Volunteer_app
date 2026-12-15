@@ -1,6 +1,10 @@
 import 'package:flutter/foundation.dart';
 
+import '../backend/auth_store.dart';
+import '../backend/community_feed.dart' show readCaptured;
+import '../backend/live.dart';
 import '../data/mock_data.dart';
+import '../services/event_details.dart';
 
 /// Port of `AdminState.tsx` + the helpers in `src/data/admin-mock.ts`.
 ///
@@ -37,7 +41,37 @@ class EventDraft {
     required this.email,
   });
 
+  /// A signed-in admin starts from an empty form, with their own contact details.
+  factory EventDraft.blank() {
+    final me = (Live.I.admin['me'] as Json?) ?? const {};
+    return EventDraft(
+      type: 'School Visits',
+      name: '',
+      location: '',
+      volunteers: 20,
+      rawDescription: '',
+      description: '',
+      tags: [],
+      image: null,
+      date: '',
+      time: '',
+      purpose: '',
+      responsibilities: '',
+      preparation: '',
+      schedule: [
+        ScheduleItem('', 'Reporting & Briefing'),
+        ScheduleItem('', 'Main Activity'),
+        ScheduleItem('', 'Wrap-up'),
+      ],
+      contactName: '${me['name'] ?? ''}',
+      contactRole: 'Event Coordinator',
+      phone: '${me['phone'] ?? ''}',
+      email: AuthStore.I.user?.email ?? '',
+    );
+  }
+
   factory EventDraft.defaults() {
+    if (Live.on) return EventDraft.blank();
     final d = MockData.I.admin['defaultDraft'] as Json;
     return EventDraft(
       type: d['type'] as String,
@@ -100,6 +134,7 @@ class AdminEvent {
     required this.needed,
     required this.image,
     required this.tags,
+    this.description = '',
   });
 
   factory AdminEvent.fromJson(Json j) => AdminEvent(
@@ -115,6 +150,7 @@ class AdminEvent {
     needed: (j['needed'] as num).toInt(),
     image: j['image'] as String,
     tags: List<String>.from(j['tags'] as List),
+    description: (j['description'] as String?) ?? '',
   );
 
   final String id,
@@ -125,30 +161,137 @@ class AdminEvent {
       location,
       fullLocation,
       time,
-      image;
+      image,
+      description;
   final int registered, needed;
   final List<String> tags;
 }
 
 class SentBroadcast {
-  const SentBroadcast(this.eventId, this.tier, this.count);
+  const SentBroadcast(this.eventId, this.tier, this.count, [this.delivered]);
   final String eventId;
   final int tier;
+
+  /// Volunteers in the chosen tier.
   final int count;
+
+  /// How many of them have signed in and so received it (real accounts only).
+  final int? delivered;
 }
 
+/// Shown for a wrong link, or when there are no events yet.
+final missingAdminEvent = AdminEvent(
+  id: '',
+  name: 'No event yet',
+  category: '',
+  status: 'Upcoming',
+  date: '—',
+  location: '—',
+  fullLocation: '—',
+  time: '—',
+  registered: 0,
+  needed: 0,
+  image: '/assets/dashboard/palm-seeds-opportunity.jpg',
+  tags: const [],
+);
+
 class AdminState extends ChangeNotifier {
+  AdminState() {
+    Live.I.addListener(_onLive);
+  }
+
+  final Live _source = Live.I;
+  bool _live = Live.on;
   EventDraft draft = EventDraft.defaults();
   final List<AdminEvent> _created = [];
-  AdminEvent? published;
-  final List<SentBroadcast> sent = [];
+  AdminEvent? _published;
+  String? _publishedId;
+  final List<SentBroadcast> _sent = [];
 
-  late final List<AdminEvent> _base = [
+  /// Signing in or out swaps between real and sample data.
+  void _onLive() {
+    if (Live.on != _live) {
+      _live = Live.on;
+      draft = EventDraft.defaults();
+      _created.clear();
+      _sent.clear();
+      _published = null;
+      _publishedId = null;
+    }
+    _audience.clear();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _source.removeListener(_onLive);
+    super.dispose();
+  }
+
+  List<AdminEvent> get events => [
+    ..._created,
     for (final e in jsonList(MockData.I.admin['adminEvents']))
       AdminEvent.fromJson(e),
   ];
 
-  List<AdminEvent> get events => [..._created, ..._base];
+  /// The event published last in this session.
+  AdminEvent? get published => _publishedId == null
+      ? _published
+      : events.where((e) => e.id == _publishedId).firstOrNull;
+
+  List<SentBroadcast> get sent => _live
+      ? [
+          for (final b in jsonList(Live.I.admin['broadcasts']))
+            SentBroadcast(
+              b['eventId'] as String,
+              (b['tier'] as num).toInt(),
+              (b['matched'] as num).toInt(),
+              (b['delivered'] as num).toInt(),
+            ),
+        ]
+      : _sent;
+
+  // --------------------------------------------------------------- audience
+
+  final _audience = <String, Json>{};
+
+  /// Who an announcement about this event would reach, worked out from the
+  /// student list. Null until [loadAudience] finishes.
+  Json? audienceOf(String eventId) =>
+      _live ? _audience[eventId] : MockData.I.admin;
+
+  Future<void> loadAudience(String eventId) async {
+    if (!_live || _audience.containsKey(eventId)) return;
+    _audience[eventId] =
+        await Live.I.call('admin_audience', {'event_id': eventId}) as Json;
+    notifyListeners();
+  }
+
+  /// Sends the announcement. Returns what actually happened.
+  Future<SentBroadcast> broadcast(String eventId, int tier) async {
+    if (!_live) {
+      final s = SentBroadcast(
+        eventId,
+        tier,
+        recipientsFor(audienceOf(eventId), tier),
+      );
+      _sent.add(s);
+      notifyListeners();
+      return s;
+    }
+    final r =
+        await Live.I.change('admin_send_broadcast', {
+              'event_id': eventId,
+              'tier': tier,
+            })
+            as Json;
+    return SentBroadcast(
+      eventId,
+      tier,
+      (r['matched'] as num).toInt(),
+      (r['delivered'] as num).toInt(),
+    );
+  }
 
   /// `update(patch)` — mutate the draft then notify.
   void update(void Function(EventDraft d) patch) {
@@ -161,13 +304,67 @@ class AdminState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void recordSent(SentBroadcast s) {
-    sent.add(s);
-    notifyListeners();
+  /// Saves the event so volunteers can see it, with its picture and map position.
+  Future<void> publish() async {
+    final d = draft;
+    if (!_live) {
+      _publishSample(d);
+      return;
+    }
+    final span = parseEventSpan(d.date, d.time);
+    if (span == null) {
+      throw const FormatException('Choose the event date, start and end time.');
+    }
+    final at = await locateEvent(d.location);
+    var image = d.image!;
+    if (!image.startsWith('https://') && !image.startsWith('/')) {
+      final bytes = await readCaptured(image);
+      final png = bytes.length > 3 && bytes[0] == 0x89 && bytes[1] == 0x50;
+      final path = await Live.I.upload(
+        'events',
+        png ? 'event.png' : 'event.jpg',
+        bytes,
+      );
+      // Kept, so trying again doesn't upload it twice.
+      image = d.image = Live.I.publicUrl('events', path);
+    }
+    final id =
+        await Live.I.call('admin_publish_event', {
+              'event': {
+                'name': d.name.trim(),
+                'category': d.type,
+                'description': d.description.trim(),
+                'location': d.location.trim(),
+                'lat': at.$1,
+                'lng': at.$2,
+                'startsAt': span.$1.toIso8601String(),
+                'endsAt': span.$2.toIso8601String(),
+                'capacity': d.volunteers,
+                'image': image,
+                'tags': [for (final t in d.tags) t.toLowerCase()],
+                'guide': {
+                  'purpose': d.purpose.trim(),
+                  'responsibilities': d.responsibilities.trim(),
+                  'preparation': d.preparation.trim(),
+                  'schedule': [
+                    for (final s in d.schedule)
+                      {'time': s.time.trim(), 'label': s.label.trim()},
+                  ],
+                  'contactName': d.contactName.trim(),
+                  'contactRole': d.contactRole.trim(),
+                  'phone': d.phone.trim(),
+                  'email': d.email.trim(),
+                },
+              },
+            })
+            as String;
+    // Published: start the next event from a clean form.
+    _publishedId = id;
+    draft = EventDraft.defaults();
+    await Live.I.refresh();
   }
 
-  AdminEvent publish() {
-    final d = draft;
+  void _publishSample(EventDraft d) {
     final ev = AdminEvent(
       id: '${d.name.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '-')}-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}',
       name: d.name,
@@ -181,31 +378,39 @@ class AdminState extends ChangeNotifier {
       needed: d.volunteers,
       image: d.image ?? EventDraft.defaults().image!,
       tags: d.tags.map((t) => t.toLowerCase()).toList(),
+      description: d.description,
     );
     _created.insert(0, ev);
-    published = ev;
+    _published = ev;
     notifyListeners();
-    return ev;
   }
 
-  /// `useAdminEvent(id)` — falls back to the palm-seeds event like React.
+  /// The event with this id, or the one most relevant now.
   AdminEvent eventById(String? id) {
     final all = events;
-    return all.firstWhere(
-      (e) => e.id == id,
-      orElse: () => all.firstWhere((e) => e.id == 'palm-seeds'),
-    );
+    return all.where((e) => e.id == id).firstOrNull ??
+        (_live
+            ? missingAdminEvent
+            : all.firstWhere((e) => e.id == 'palm-seeds'));
   }
+
+  /// The event for the dashboard card: running now, else the next one.
+  AdminEvent get current =>
+      events
+          .where((e) => e.status == 'Ongoing' || e.status == 'Live')
+          .firstOrNull ??
+      events.where((e) => e.status == 'Upcoming').firstOrNull ??
+      missingAdminEvent;
 }
 
 // ---------------------------------------------------------------- helpers
 
-int totalMatches() => jsonList(
-  MockData.I.admin['audienceTiers'],
+int totalMatches(Json? audience) => jsonList(
+  audience?['audienceTiers'],
 ).fold<int>(0, (s, t) => s + (t['count'] as num).toInt());
 
-int recipientsFor(int tier) {
-  for (final t in jsonList(MockData.I.admin['audienceTiers'])) {
+int recipientsFor(Json? audience, int tier) {
+  for (final t in jsonList(audience?['audienceTiers'])) {
     if (t['tier'] == tier) return (t['count'] as num).toInt();
   }
   return 0;
@@ -223,6 +428,14 @@ FieldErrors validateDetails(EventDraft d) {
     e['name'] = 'Enter an event name (at least 3 characters).';
   }
   if (d.location.trim().isEmpty) e['location'] = 'Enter a location.';
+  final span = parseEventSpan(d.date, d.time);
+  if (parseEventDate(d.date) == null) {
+    e['when'] = 'Choose the event date.';
+  } else if (span == null) {
+    e['when'] = 'Choose a start time and a later end time.';
+  } else if (Live.on && !span.$1.isAfter(DateTime.now())) {
+    e['when'] = 'Choose a start time in the future.';
+  }
   if (d.volunteers < 1) {
     e['volunteers'] = 'Enter the number of volunteers needed (at least 1).';
   }

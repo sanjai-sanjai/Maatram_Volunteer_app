@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/assets.dart';
+import '../../core/backend/live.dart';
+import '../../core/data/mock_data.dart';
 import '../../core/services/sound_service.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
@@ -303,7 +305,9 @@ class _DashboardBlastPopupState extends State<DashboardBlastPopup>
                                                 size: 24,
                                                 color: Color(0xFFD97706),
                                               ),
-                                              '12',
+                                              Live.on
+                                                  ? '${MockData.I.dashboard['opportunities']}'
+                                                  : '12',
                                               'Opportunity Available',
                                             ),
                                             const VerticalDivider(
@@ -322,7 +326,9 @@ class _DashboardBlastPopupState extends State<DashboardBlastPopup>
                                                 size: 24,
                                                 color: Color(0xFFD97706),
                                               ),
-                                              '48 hrs',
+                                              Live.on
+                                                  ? '${MockData.I.dashboard['volunteerHours']} hrs'
+                                                  : '48 hrs',
                                               'Hours Contributed',
                                             ),
                                           ],

@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
 import '../../core/state/admin_state.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
 import '../impact/impact_screen.dart' show formatEnIn;
+import '../account/account_ui.dart';
 import 'admin_ui.dart';
 import '../../shared/widgets/floating_panel.dart';
 
@@ -42,21 +44,25 @@ class _AdminDashboardState extends State<AdminDashboard> {
   Widget build(BuildContext context) {
     final admin = context.watch<AdminState>();
     final stats = MockData.I.admin['adminStats'] as Json;
-    final events = admin.events;
-    final ongoing = events.firstWhere(
-      (e) => e.id == 'palm-seeds',
-      orElse: () => events.first,
-    );
+    final ongoing = admin.current;
     final pct = fillPercent(ongoing.registered, ongoing.needed);
     final notes = [
       if (admin.published != null)
         '“${admin.published!.name}” is live for volunteers',
       for (final s in admin.sent)
         'Announcement sent to ${formatEnIn(s.count)} volunteers',
-      '8 new proofs uploaded for Palm Seeds Plantation',
-      '3 fund requests are waiting for approval',
-      'Book Donation Drive opens registrations on Nov 10',
+      if (Live.on) ...[
+        for (final p in jsonList(MockData.I.admin['pendingActions']))
+          if ((p['count'] as num) > 0) '${p['title']}: ${p['count']}',
+        for (final n in jsonList(Live.I.admin['notifications'])) '${n['text']}',
+      ] else ...[
+        '8 new proofs uploaded for Palm Seeds Plantation',
+        '3 fund requests are waiting for approval',
+        'Book Donation Drive opens registrations on Nov 10',
+      ],
     ];
+    if (notes.isEmpty) notes.add('Nothing new right now.');
+    final registered = stats['registered'] as num;
     final w = MediaQuery.sizeOf(context).width;
     final wide = w >= 720;
     final small = w <= 560;
@@ -106,24 +112,28 @@ class _AdminDashboardState extends State<AdminDashboard> {
             AdRoundBtn(
               icon: 'Bell',
               label: 'Notifications',
-              onTap: () => setState(() => _bell = !_bell),
+              onTap: () {
+                setState(() => _bell = !_bell);
+                if (_bell) markNotificationsRead(context);
+              },
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   const Lucide('Bell', size: 24, color: Ad.ink),
-                  Positioned(
-                    top: -2,
-                    right: -1,
-                    child: Container(
-                      width: 9,
-                      height: 9,
-                      decoration: BoxDecoration(
-                        color: Ad.danger,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
+                  if (hasUnread())
+                    Positioned(
+                      top: -2,
+                      right: -1,
+                      child: Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          color: Ad.danger,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -253,7 +263,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   '${stats['verified']}',
                   'Verified Volunteers',
                   AdChip(
-                    '${((stats['verified'] as num) / (stats['registered'] as num) * 100).round()}% of total',
+                    '${registered == 0 ? 0 : ((stats['verified'] as num) / registered * 100).round()}% of total',
                     tone: ChipTone.blue,
                     fontSize: wide ? 11 : 8.5,
                     padding: _kpiChipPad(wide),
@@ -266,7 +276,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   '${stats['pending']}',
                   'Pending Actions',
                   AdChip(
-                    'Needs Attention',
+                    stats['pending'] == 0 ? 'All Clear' : 'Needs Attention',
                     fontSize: wide ? 11 : 8.5,
                     padding: _kpiChipPad(wide),
                   ),
@@ -885,7 +895,13 @@ class _AdminDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final me = Live.I.admin['me'] as Json?;
     void go(String to) {
+      if (to == '/welcome' && Live.on) {
+        // Signs out first: the drawer's context is gone once it closes.
+        logOut(context);
+        return;
+      }
       Navigator.of(context).pop();
       if (to == '/admin') return;
       if (to == '/welcome') {
@@ -932,7 +948,7 @@ class _AdminDrawer extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Admin',
+                            (me?['name'] as String?) ?? 'Admin',
                             style: adText(14, weight: FontWeight.w700),
                           ),
                           Text(
@@ -950,7 +966,7 @@ class _AdminDrawer extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                for (final (label, to) in const [
+                for (final (label, to) in [
                   ('Dashboard', '/admin'),
                   ('Create Opportunity', '/admin/opportunities/new'),
                   ('Pulse – Event Broadcasting', '/admin/pulse'),
@@ -958,6 +974,8 @@ class _AdminDrawer extends StatelessWidget {
                   ('Communities', '/admin/manage/communities'),
                   ('Volunteers', '/admin/volunteers'),
                   ('Reports', '/admin/reports'),
+                  if (Live.on) ('Volunteer Sign-ups', '/admin/signups'),
+                  if (Live.on) ('Priority Pass', '/admin/priority-passes'),
                 ])
                   InkWell(
                     borderRadius: BorderRadius.circular(12),
@@ -981,7 +999,7 @@ class _AdminDrawer extends StatelessWidget {
                         const Lucide('LogOut', size: 18, color: Ad.danger),
                         const SizedBox(width: 8),
                         Text(
-                          'Switch role',
+                          Live.on ? 'Sign out' : 'Switch role',
                           style: adText(
                             14,
                             weight: FontWeight.w600,

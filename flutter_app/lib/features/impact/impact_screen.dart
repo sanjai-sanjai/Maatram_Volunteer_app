@@ -179,7 +179,10 @@ class ImpactScreen extends StatefulWidget {
 
 class _ImpactScreenState extends State<ImpactScreen> {
   ImpactPeriod _period = ImpactPeriod.monthly;
-  final Json _arena = MockData.I.impactArena;
+  Json get _arena => MockData.I.impactArena;
+
+  /// Progress to the 50 Hours Club.
+  num get _towards50 => math.min(_arena['hours'] as num, 50);
 
   List<Json> get _contributors {
     final list = jsonList(_arena['contributors']).toList();
@@ -242,7 +245,7 @@ class _ImpactScreenState extends State<ImpactScreen> {
                         if (b.progress) ...[
                           const SizedBox(height: 4),
                           Semantics(
-                            label: '36 of 50 volunteer hours',
+                            label: '$_towards50 of 50 volunteer hours',
                             child: MaProgress(
                               value: _arena['hours'] as num,
                               max: 50,
@@ -250,7 +253,7 @@ class _ImpactScreenState extends State<ImpactScreen> {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Text('${_arena['hours']} / 50 hrs', style: _t(10)),
+                          Text('$_towards50 / 50 hrs', style: _t(10)),
                         ],
                       ],
                     ),
@@ -288,7 +291,7 @@ class _ImpactScreenState extends State<ImpactScreen> {
             if (b.progress) ...[
               const SizedBox(height: 10),
               Semantics(
-                label: '36 of 50 volunteer hours',
+                label: '$_towards50 of 50 volunteer hours',
                 child: MaProgress(
                   value: _arena['hours'] as num,
                   max: 50,
@@ -297,7 +300,7 @@ class _ImpactScreenState extends State<ImpactScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                '${_arena['hours']} / 50 hrs contributed',
+                '$_towards50 / 50 hrs contributed',
                 textAlign: TextAlign.center,
                 style: _t(12, height: 1.5),
               ),
@@ -446,8 +449,12 @@ class _ImpactScreenState extends State<ImpactScreen> {
                   ),
                   (
                     'Clock3',
-                    (totals['hours'] as num) / (totals['events'] as num),
-                    'Avg. Hours\nper Event',
+                    totals['volunteers'] == 0
+                        ? 0
+                        : ((totals['hours'] as num) /
+                                  (totals['volunteers'] as num))
+                              .round(),
+                    'Avg. Hours\nper Volunteer',
                   ),
                 ].indexed) ...[
                   if (i > 0)

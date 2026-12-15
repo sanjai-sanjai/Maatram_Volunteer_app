@@ -94,7 +94,7 @@ class WelcomeScreen extends StatelessWidget {
       'Admin',
       'Access to event & volunteer management',
       'ShieldCheck',
-      '/admin',
+      '/sign-in?as=admin',
       fill: MqColors.yellow,
     ),
   ];

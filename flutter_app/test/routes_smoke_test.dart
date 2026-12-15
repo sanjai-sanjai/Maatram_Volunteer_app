@@ -14,8 +14,12 @@ const routes = [
   '/verified',
   '/register/basic',
   '/register/volunteer',
-  '/register/submitted', //
+  '/register/submitted',
+  '/sign-in',
+  '/sign-in?as=admin', //
   '/dashboard',
+  '/adventures/school_visit',
+  '/admin/priority-passes',
   '/opportunities',
   '/opportunities/palm-seeds',
   '/opportunities/palm-seeds/guide',

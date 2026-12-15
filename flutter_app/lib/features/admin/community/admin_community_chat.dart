@@ -1,16 +1,28 @@
+import 'dart:async';
+
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/backend/community_feed.dart' show readCaptured;
 import '../../../core/data/mock_data.dart';
 import '../../../core/state/admin_community_state.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/icons/lucide.dart';
 import '../../../shared/media/chat_media_capture.dart';
+import '../../chat/live_chat.dart';
 import '../admin_ui.dart';
 import 'adc_ui.dart';
 import '../../../shared/widgets/motion.dart';
+
+/// Why a meeting link can't be used, or null.
+String? meetingLinkProblem(String? v) {
+  final u = Uri.tryParse((v ?? '').trim());
+  return u != null && u.isScheme('https') && u.host.contains('.')
+      ? null
+      : 'Paste the full link, starting with https://';
+}
 
 /// Port of `AdminCommunityChat.tsx` — admin chat timeline, composer (text,
 /// live camera, voice) and the attachments sheet (poll, meeting, location,
@@ -39,6 +51,7 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
     'start': TextEditingController(text: '08:30 AM'),
     'end': TextEditingController(text: '09:00 AM'),
   };
+  final _meetLink = TextEditingController();
   final _pollQ = TextEditingController(
     text: 'Which area requires extra volunteer deployment for the 2nd hour?',
   );
@@ -73,6 +86,23 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
     super.initState();
     _recorder.addListener(() => setState(() {}));
     _text.addListener(() => setState(() {}));
+    final st = context.read<AdminCommunityState>();
+    if (!st.live) return;
+    // Real forms start from this event's own details.
+    final c = st.selectedCommunity;
+    _meet['title']!.clear();
+    _meet['desc']!.clear();
+    _meet['date']!.text = '${c['eventDate']}';
+    _meet['start']!.clear();
+    _meet['end']!.clear();
+    _pollQ.clear();
+    for (final o in _pollOpts) {
+      o.clear();
+    }
+    _loc['title']!.text = '${c['eventName']}';
+    _loc['address']!.text = '${c['eventLocation']}';
+    _loc['coords']!.text = c['lat'] == null ? '' : '${c['lat']}, ${c['lng']}';
+    _caption.clear();
   }
 
   @override
@@ -82,6 +112,7 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
     _scroll.dispose();
     for (final c in [
       ..._meet.values,
+      _meetLink,
       _pollQ,
       ..._pollOpts,
       ..._loc.values,
@@ -102,10 +133,14 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
     }
   });
 
-  void _send(AdminCommunityState st) {
-    if (_text.text.trim().isEmpty) return;
-    st.sendMessage(_text.text);
+  Future<void> _send(AdminCommunityState st) async {
+    final t = _text.text;
+    if (t.trim().isEmpty) return;
     _text.clear();
+    // Put it back if it could not be sent.
+    if (!await st.sendMessage(t) && mounted && _text.text.isEmpty) {
+      _text.text = t;
+    }
   }
 
   Future<void> _camera(AdminCommunityState st) async {
@@ -118,11 +153,17 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
         communityName: c['name'] as String,
         eventName: c['eventName'] as String,
         address: c['eventLocation'] as String,
-        lat: 13.0067,
-        lng: 80.0033,
+        lat: st.live ? (c['lat'] as num? ?? 0).toDouble() : 13.0067,
+        lng: st.live ? (c['lng'] as num? ?? 0).toDouble() : 80.0033,
       ),
     );
-    if (shot != null) {
+    if (shot != null && st.live) {
+      await st.shareFile(
+        'photo.png',
+        () => readCaptured(shot.path),
+        shot.caption,
+      );
+    } else if (shot != null) {
       st.shareMedia(
         shot.path,
         shot.caption.isEmpty ? 'Admin on-site camera capture' : shot.caption,
@@ -134,7 +175,7 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
 
   Future<void> _stopVoice(AdminCommunityState st) async {
     final r = await _recorder.stopRecording();
-    st.sendVoiceMessage(audioPath: r.audioPath, duration: r.durationStr);
+    await st.sendVoiceMessage(audioPath: r.audioPath, duration: r.durationStr);
   }
 
   // ----------------------------------------------------------------- forms
@@ -158,9 +199,12 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
     String title,
     String submit,
     List<Widget> Function(StateSetter set) fields,
-    bool Function() onSubmit,
+    FutureOr<bool> Function() onSubmit,
   ) {
     final key = GlobalKey<FormState>();
+    final st = context.read<AdminCommunityState>();
+    var busy = false;
+    String? problem;
     return showAdcModal<void>(
       context,
       title: title,
@@ -171,6 +215,11 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ...fields(set),
+              if (problem != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(problem!, style: adcText(12.5, color: adcRed)),
+                ),
               Row(
                 children: [
                   Expanded(
@@ -187,9 +236,20 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
                     child: AdcButton(
                       submit,
                       icon: 'Check',
-                      onTap: () {
-                        if (!key.currentState!.validate()) return;
-                        if (onSubmit()) Navigator.of(ctx).pop();
+                      busy: busy,
+                      onTap: () async {
+                        if (busy || !key.currentState!.validate()) return;
+                        set(() {
+                          busy = true;
+                          problem = null;
+                        });
+                        final ok = await onSubmit();
+                        if (!ctx.mounted) return;
+                        if (ok) return Navigator.of(ctx).pop();
+                        set(() {
+                          busy = false;
+                          problem = st.toastMessage;
+                        });
                       },
                     ),
                   ),
@@ -227,16 +287,27 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
           ),
         ],
       ),
+      if (st.live)
+        AdcField(
+          label: 'Meeting Link (Google Meet, Zoom…)',
+          child: TextFormField(
+            controller: _meetLink,
+            keyboardType: TextInputType.url,
+            style: adcText(13.5),
+            decoration: adcInput(hint: 'https://'),
+            validator: meetingLinkProblem,
+          ),
+        ),
     ],
     () {
-      st.scheduleMeeting(
+      return st.scheduleMeeting(
+        link: _meetLink.text.trim(),
         title: _meet['title']!.text.trim(),
         description: _meet['desc']!.text.trim(),
         date: _meet['date']!.text.trim(),
         startTime: _meet['start']!.text.trim(),
         endTime: _meet['end']!.text.trim(),
       );
-      return true;
     },
   );
 
@@ -332,12 +403,11 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
           if (c.text.trim().isNotEmpty) c.text.trim(),
       ];
       if (_pollQ.text.trim().isEmpty || opts.length < 2) return false;
-      st.createPoll(
+      return st.createPoll(
         question: _pollQ.text.trim(),
         options: opts,
         multiple: _multiple,
       );
-      return true;
     },
   );
 
@@ -347,17 +417,51 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
     (set) => [
       AdcField(label: 'Venue / Location Name', child: _field(_loc['title']!)),
       AdcField(label: 'Full Address', child: _field(_loc['address']!)),
-      AdcField(label: 'GPS Coordinates', child: _field(_loc['coords']!)),
+      AdcField(
+        label: 'GPS Coordinates',
+        child: _field(
+          _loc['coords']!,
+          hint: st.live ? 'Leave empty to find it from the address' : null,
+          required: !st.live,
+        ),
+      ),
     ],
     () {
-      st.shareLocation(
+      return st.shareLocation(
         _loc['title']!.text.trim(),
         _loc['address']!.text.trim(),
         _loc['coords']!.text.trim(),
       );
-      return true;
     },
   );
+
+  /// Real sharing: pick first, then add a caption.
+  Future<void> _shareFile(AdminCommunityState st) async {
+    final picked = await pickFilesWithBytes();
+    if (picked.isEmpty || !mounted) return;
+    final (name, bytes) = picked.first;
+    _caption.clear();
+    await _form(
+      'Share Photo / Document',
+      'Share to Chat',
+      (set) => [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Row(
+            children: [
+              const Lucide('FileText', size: 18, color: adcBlue),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(name, style: adcText(13, weight: FontWeight.w700)),
+              ),
+            ],
+          ),
+        ),
+        AdcField(label: 'Caption', child: _field(_caption, required: false)),
+      ],
+      () => st.shareFile(name, () async => bytes, _caption.text.trim()),
+    );
+  }
 
   void _mediaForm(AdminCommunityState st) => _form(
     'Share Photo / Document',
@@ -581,16 +685,17 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
       case 'location':
         _location(st);
       case 'media':
-        _mediaForm(st);
+        st.live ? await _shareFile(st) : _mediaForm(st);
     }
   }
 
   // ----------------------------------------------------------------- bubbles
   Widget _outgoing(AdminCommunityState st, Json m) {
-    final meeting = m['meeting'] as Json?;
-    final poll = m['poll'] as Json?;
-    final loc = m['location'] as Json?;
-    final media = m['media'] as Json?;
+    final live = st.live;
+    final meeting = live ? null : m['meeting'] as Json?;
+    final poll = live ? null : m['poll'] as Json?;
+    final loc = live ? null : m['location'] as Json?;
+    final media = live ? null : m['media'] as Json?;
     Widget box({
       required Color bg,
       required Color border,
@@ -667,7 +772,13 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
                       ],
                     ),
                   ),
-                  if (m['text'] != null &&
+                  if (live)
+                    LiveMessageBody(
+                      m,
+                      onVote: (o) => st.votePoll(m['id'] as String, o),
+                    ),
+                  if (!live &&
+                      m['text'] != null &&
                       m['type'] != 'voice' &&
                       m['type'] != 'media')
                     Padding(
@@ -677,7 +788,7 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
                         style: adcText(13, height: 1.4),
                       ),
                     ),
-                  if (m['type'] == 'voice')
+                  if (!live && m['type'] == 'voice')
                     PlayableVoiceMessage(
                       audioPath: (m['voice'] as Json?)?['audioUrl'] as String?,
                       duration:
@@ -1003,7 +1114,7 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
                   TextSpan(
                     children: [
                       TextSpan(text: m['sender'] as String),
-                      if (m['role'] != null)
+                      if (m['role'] != null && !st.live)
                         TextSpan(
                           text: ' (${m['role']})',
                           style: const TextStyle(
@@ -1036,7 +1147,12 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (m['text'] != null)
+                    if (st.live)
+                      LiveMessageBody(
+                        m,
+                        onVote: (o) => st.votePoll(m['id'] as String, o),
+                      ),
+                    if (!st.live && m['text'] != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Text(
@@ -1046,7 +1162,8 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
                       ),
                     // React renders only `text` here, leaving polls from
                     // coordinators empty; show the votable poll card instead.
-                    if (m['poll'] != null) _pollCard(st, m, m['poll'] as Json),
+                    if (!st.live && m['poll'] != null)
+                      _pollCard(st, m, m['poll'] as Json),
                     Text(
                       m['time'] as String,
                       textAlign: TextAlign.right,
@@ -1257,13 +1374,35 @@ class _AdminCommunityChatState extends State<AdminCommunityChat> {
                     boxShadow: MqShadows.xs,
                   ),
                   child: Text(
-                    'Today · ${(st.selectedCommunity['eventDate'] as String?) ?? 'Nov 02, 2026'}',
+                    '${st.live ? 'Event' : 'Today'} · ${(st.selectedCommunity['eventDate'] as String?) ?? 'Nov 02, 2026'}',
                     style: adcText(10, weight: FontWeight.w600, color: adcGray),
                   ),
                 ),
               ),
+              if (st.live && msgs.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(
+                    child: st.feed?.loaded == false && st.feed?.error == null
+                        ? const CircularProgressIndicator(color: adcYellow)
+                        : Text(
+                            st.feed?.error ??
+                                'No messages yet. Say hello to your volunteers!',
+                            textAlign: TextAlign.center,
+                            style: adcText(13, color: adcGray6),
+                          ),
+                  ),
+                ),
+              if (st.feed?.error != null)
+                AdcButton(
+                  'Try again',
+                  kind: AdcBtnKind.ghost,
+                  onTap: st.feed!.load,
+                ),
               for (final m in msgs)
-                (m['role'] == 'Admin' || m['sender'] == 'Sujith Kumar')
+                (st.live
+                        ? m['mine'] == true
+                        : m['role'] == 'Admin' || m['sender'] == 'Sujith Kumar')
                     ? _outgoing(st, m)
                     : _incoming(st, m),
             ],
