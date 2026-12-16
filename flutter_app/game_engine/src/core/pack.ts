@@ -43,37 +43,57 @@ export class Pack {
     return this.manifest.files.reduce((a, f) => a + (have.has(new URL(this.base + f.p, location.href).pathname) ? 0 : f.s), 0);
   }
 
-  async prepare(progress: Progress, signal?: AbortSignal) {
-    const c = await this.cache(), total = this.manifest.total;
-    let done = 0;
-    const queue = [...this.manifest.files];
-    const one = async (f: PackFile) => {
-      const u = new URL(this.base + f.p, location.href).href;
-      let buf: ArrayBuffer | null = null;
-      const hit = await c?.match(u);
-      if (hit) { const b = await hit.arrayBuffer(); if (b.byteLength === f.s) { buf = b; this.fromCache += f.s; } else await c!.delete(u); }
-      for (let n = 0; !buf; n++) {
-        try {
-          const r = await fetch(u, { signal });
-          if (!r.ok) throw new Error(`${f.p}: ${r.status}`);
-          const b = await r.arrayBuffer();
-          if (b.byteLength !== f.s || (crypto.subtle && (await sha(b)) !== f.h)) throw new Error(`${f.p}: the file arrived damaged`);
-          buf = b;
-          this.downloaded += f.s;
-          try { await c?.put(u, new Response(b.slice(0), { headers: { 'content-type': TYPES[f.p.split('.').pop()!] ?? 'application/octet-stream' } })); } catch { /* storage full: the game still runs from memory */ }
-        } catch (e) {
-          if (signal?.aborted || n >= 4) throw e;
-          await new Promise((ok) => setTimeout(ok, 500 * 2 ** n));
-        }
+  /** One whole, checked file: from the copy on the device, or fetched (and then kept there). */
+  private async read(f: PackFile, c: Cache | null, signal?: AbortSignal) {
+    const u = new URL(this.base + f.p, location.href).href, hit = await c?.match(u);
+    if (hit) { const b = await hit.arrayBuffer(); if (b.byteLength === f.s) { this.fromCache += f.s; return b; } await c!.delete(u); }
+    for (let n = 0; ; n++) {
+      try {
+        const r = await fetch(u, { signal });
+        if (!r.ok) throw new Error(`${f.p}: ${r.status}`);
+        const b = await r.arrayBuffer();
+        if (b.byteLength !== f.s || (crypto.subtle && (await sha(b)) !== f.h)) throw new Error(`${f.p}: the file arrived damaged`);
+        this.downloaded += f.s;
+        try { if (c) { await c.put(u, new Response(b.slice(0), { headers: { 'content-type': TYPES[f.p.split('.').pop()!] ?? 'application/octet-stream' } })); this.stored.add(f.p); } } catch { /* storage full: the game still runs from memory */ }
+        return b;
+      } catch (e) {
+        if (signal?.aborted || n >= 4) throw e;
+        await new Promise((ok) => setTimeout(ok, 500 * 2 ** n));
       }
-      this.data.set(f.p, buf);
+    }
+  }
+  private stored = new Set<string>();
+
+  /**
+   * Gets the files ready. Those that [later] names are not needed for the start: when they are inside the app they wait there,
+   * and a downloaded one waits in the copy on the device, so neither costs time or memory before `need` asks for it.
+   */
+  async prepare(progress: Progress, signal?: AbortSignal, later: (p: string) => boolean = () => false) {
+    const c = await this.cache(), inApp = !this.keep, have = new Set(c ? (await c.keys()).map((r) => new URL(r.url).pathname) : []);
+    const here = (f: PackFile) => have.has(new URL(this.base + f.p, location.href).pathname);
+    const queue = this.manifest.files.filter((f) => !(later(f.p) && (inApp || here(f)))), total = queue.reduce((a, f) => a + f.s, 0);
+    let done = 0;
+    const one = async (f: PackFile) => {
+      const buf = await this.read(f, c, signal);
+      if (!(later(f.p) && this.stored.has(f.p))) this.data.set(f.p, buf); // safely kept on the device: no second copy in memory
       done += f.s;
       progress(done, total, f.p);
     };
     await Promise.all(Array.from({ length: 6 }, async () => { for (let f = queue.shift(); f; f = queue.shift()) await one(f); }));
   }
 
-  has(p: string) { return this.data.has(p) || this.urls.has(p); }
+  private names: Map<string, PackFile> | null = null;
+  private find(p: string) { return (this.names ??= new Map(this.manifest.files.map((f) => [f.p, f]))).get(p); }
+  /** Is this file part of the game? */
+  has(p: string) { return !!this.find(p); }
+  /** Any file of the game, also one that was not needed for the start. The caller may use up the copy it gets. */
+  async need(p: string): Promise<ArrayBuffer> {
+    const b = this.data.get(p); if (b) return b.slice(0);
+    const f = this.find(p); if (!f) throw new Error('Missing game file ' + p);
+    return this.read(f, await this.cache());
+  }
+  /** As `url`, for a file that may not be here yet. */
+  async address(p: string) { if (!this.data.has(p) && !this.urls.has(p)) this.data.set(p, await this.need(p)); return this.url(p); }
   bytes(p: string) { const b = this.data.get(p); if (!b) throw new Error('Missing game file ' + p); return b; }
   json<T>(p: string): T { return JSON.parse(new TextDecoder().decode(this.bytes(p))); }
   url(p: string) {

@@ -125,7 +125,7 @@ In a browser add `&perf=1` to the game's address. On the computer, always with t
 
 | Command | What it does |
 | --- | --- |
-| `node tools/trial.mjs <old build> <new build> <out.jsonl> 5` then `python tools/summary.py <out.jsonl>` | before and after, taking turns, with averages, 1% low, p50/p95/p99 |
+| `node tools/trial.mjs <old build> <new build> <out.jsonl> 5` then `python tools/summary.py <out.jsonl>` | before and after, taking turns, with averages, 1% low, p50/p95/p99. With `AC=1` it waits for the charger and repeats samples the laptop slowed down |
 | `node tools/endure.mjs <build> 45` | long play: speed, memory, pictures, sounds, physics, listeners per minute |
 | `node tools/soak.mjs <build> 1 10` | 100 pauses, ten times in and out |
 | `node tools/views.mjs <build> <folder> low,medium,high` then `python tools/compare.py <old folder> <new folder>` | the same 28 pictures from two versions, compared point by point |
@@ -134,5 +134,8 @@ In a browser add `&perf=1` to the game's address. On the computer, always with t
 | `node tools/ready.mjs <build>` | every voice, person and picture there when it is needed, also offline |
 | `node tools/switch.mjs <build> <folder>` | changing the quality during play |
 | `node tools/appcheck.mjs <app address> <folder> 10` | the game inside the Flutter web app |
+| `node tools/visits.mjs <app address> 12` | memory of every browser process after each visit to the game |
+| `node tools/overlap.mjs <build>` | lines of dialogue that follow each other: none cut off, no two voices |
+| `node tools/beat.mjs 4 25 <build> [build…]` | late frames of an empty page and of builds, to tell the computer's hitches from the game's |
 
 `<build>` is a folder like `flutter_app/assets/game`. What was changed for speed and what it brought: `docs/PERFORMANCE_REPORT.md`.

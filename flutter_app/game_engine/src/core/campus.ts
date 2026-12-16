@@ -1,8 +1,9 @@
 import {
   Color3, CreateBox, CreateCylinder, PBRMaterial, CreatePlane, CreateSphere, DynamicTexture, Effect, HDRCubeTexture, LoadAssetContainerAsync, Matrix, Mesh,
-  PhysicsBody, PhysicsMotionType, PhysicsShapeBox, PhysicsShapeContainer, Quaternion, Scene, ShaderMaterial, ShadowGenerator, Texture, TransformNode, Vector2, Vector3, Vector4,
+  PhysicsBody, PhysicsMotionType, PhysicsShapeBox, PhysicsShapeContainer, Quaternion, Scene, ShaderMaterial, ShadowGenerator, Texture, TransformNode, Vector2, VertexBuffer, Vector3, Vector4,
   type BaseTexture, type Plane,
 } from './babylon';
+import { join } from './join';
 import type { Pack } from './pack';
 
 /** All copies of one object (desk, tree, plant …). Only the ones in the picture are handed to the graphics card. */
@@ -27,22 +28,52 @@ float dynShadow(vec3 p) {
   vec4 c = castMat * vec4(p, 1.); vec3 s = c.xyz * .5 + .5;
   if (s.x < .01 || s.y < .01 || s.x > .99 || s.y > .99) return 0.;
   float d = s.z - .0016, k = 1. / 1024., a = 0.;
-  a += step(texture2D(castMap, s.xy + vec2(-k, -k)).r, d); a += step(texture2D(castMap, s.xy + vec2(k, -k)).r, d);
-  a += step(texture2D(castMap, s.xy + vec2(-k, k)).r, d); a += step(texture2D(castMap, s.xy + vec2(k, k)).r, d);
-  a += step(texture2D(castMap, s.xy).r, d);
+  a += step(textureLod(castMap, s.xy + vec2(-k, -k), 0.).r, d); a += step(textureLod(castMap, s.xy + vec2(k, -k), 0.).r, d);
+  a += step(textureLod(castMap, s.xy + vec2(-k, k), 0.).r, d); a += step(textureLod(castMap, s.xy + vec2(k, k), 0.).r, d);
+  a += step(textureLod(castMap, s.xy, 0.).r, d);
   vec2 e = abs(s.xy - .5) * 2.; return a / 5. * (1. - smoothstep(.8, 1., max(e.x, e.y)));
 }
 vec3 haze(vec3 c, vec3 p) { float d = length(p - eye); return mix(c, fog.rgb, 1. - exp(-d * d * fog.a)); }
 `;
 
+const hex = (h: string) => Color3.FromHexString(h).toLinearSpace();
+/** colour, texture, tile size (m), relief, gloss, ageing */
+const LOOK: Record<string, [string, string?, number?, number?, number?, number?]> = {
+  cream: ['#e8cb92', 'plaster', 2.4, .5, 0, .55], maroon: ['#93392d', 'plaster', 2.4, .5, .12, .45], white: ['#eae4d6', 'plaster', 2.4, .5, 0, .6],
+  wallroom: ['#efdcae', 'plaster', 2.4, .3, 0, .18], dado: ['#a8584a', 'plaster', 2.4, .3, .15, .2], ceil: ['#efeadf', 'plaster', 3, .15, 0, .15], skirt: ['#6d2c24', 'plaster', 2, .4, 0, .6],
+  tile: ['#9c9084', 'tile', 1.6, .12, .8, .12], ground: ['#c39a6d', 'dirt', 5.5, .8, 0, .35], path: ['#b7a58b', 'paver', 2.2, .9, 0, .4], road: ['#63615f', 'asphalt', 3.5, .7, .06, .2], roof: ['#8d877f', 'plaster', 4, .4, 0, .8],
+  green: ['#2f4f3e', 'wood', 1.2, .25, .22, .2], wood: ['#80502d', 'wood', 1.1, .3, .25, .15], stage: ['#a3744a', 'wood', 1.6, .3, .35, .15], kerb: ['#cfc9bd', 'plaster', 2, .5, 0, .5], blue: ['#2f63a8', 'plaster', 2, .3, .15, .3],
+  iron: ['#2a2c2e', , , , .3], steel: ['#a3a8ab', , , , .5], glass: ['#222a30', , , , .95], tank: ['#17181a', , , , .25], solar: ['#16234a', , , , .7], yellow: ['#e3a01b', , , , .45, .1], rubber: ['#1c1d20', , , , .15], screen: ['#0c0d10', , , , .5],
+  lime: ['#9cc4c6', 'plaster', 2.4, .5, 0, .5], limelow: ['#4f8087', 'plaster', 2.4, .5, .05, .5], oxide: ['#8e3b2c', 'tile', 2.4, .05, .6, .15], brick: ['#a65a3c', 'paver', 1.1, .7, 0, .25], conc: ['#dcd8ce', 'plaster', 3, .3, 0, .3], pave: ['#bdb6a8', 'paver', 2.4, .8, 0, .25], lawn: ['#6f9238', 'dirt', 3, .7, 0, .5],
+};
+
+/** Every paint of the school, written into the shader itself: nothing to send for each part in each picture. */
+const PAINT = Object.keys(LOOK);
+const list = (f: (k: string) => number[]) => `vec4[](${PAINT.map((k) => `vec4(${f(k).map((v) => v.toFixed(8)).join()})`).join()})`;
+const TINTS = list((k) => { const c = hex(LOOK[k][0]); return [c.r, c.g, c.b, LOOK[k][1] ? 1 : 0]; }), OPTS = list((k) => [LOOK[k][2] ?? 1, LOOK[k][3] ?? 0, LOOK[k][4] ?? 0, LOOK[k][5] ?? 0]);
+
 Effect.ShadersStore.schoolVertexShader = /* glsl */ `precision highp float;
 attribute vec3 position; attribute vec3 normal; attribute vec2 uv; attribute vec2 uv2;
 uniform mat4 world; uniform mat4 viewProjection; varying vec3 vP; varying vec3 vN; varying vec2 vU; varying vec2 vL;
-void main() { vec4 p = world * vec4(position, 1.); vP = p.xyz; vN = normalize(mat3(world) * normal); vU = uv; vL = uv2; gl_Position = viewProjection * p; }`;
+#ifdef JOINED
+attribute float part; flat varying vec4 vT; flat varying vec4 vO; const vec4 tints[${PAINT.length}] = ${TINTS}; const vec4 opts[${PAINT.length}] = ${OPTS};
+#endif
+void main() { vec4 p = world * vec4(position, 1.);
+#ifdef JOINED
+  int i = int(part + .5); vT = tints[i]; vO = opts[i];
+#endif
+  vP = p.xyz; vN = normalize(mat3(world) * normal); vU = uv; vL = uv2; gl_Position = viewProjection * p; }`;
 Effect.ShadersStore.schoolFragmentShader = /* glsl */ `precision highp float;
 varying vec3 vP; varying vec3 vN; varying vec2 vU; varying vec2 vL;
 uniform sampler2D map; uniform sampler2D bump; uniform sampler2D wear; uniform sampler2D lm; uniform samplerCube env;
+#ifdef JOINED
+flat varying vec4 vT; flat varying vec4 vO; /* many paints in one mesh */
+#define tint vT.rgb
+#define opt vO
+#define kind vec4(vT.a, 0., 0., 0.)
+#else
 uniform vec3 tint; uniform vec4 opt; /* tile size, relief, gloss, age */ uniform vec4 kind; /* textured, painted sign, glow, - */
+#endif
 ${LIGHT}
 void main() {
   vec3 N = normalize(vN); vec2 u = vU / opt.x; vec3 a = tint;
@@ -60,7 +91,7 @@ void main() {
     float f = (g - .5) * 1.5 + (h - .5); a *= 1. + f * opt.w; 
     if (abs(N.y) < .4) { float low = exp(-max(vP.y, 0.) * 2.6); a = mix(a, a * vec3(.70, .60, .50), low * opt.w * .9 * (.6 + h)); }
   }
-  l *= 1. - dynShadow(vP) * .66 * lit;
+  if (lit > 0.) l *= 1. - dynShadow(vP) * .66 * lit; // where no sun arrives a person casts no shadow: nothing to look up
   vec3 V = normalize(eye - vP); vec3 c = a * l;
   if (opt.z > 0.) {
     float fr = .04 + .96 * pow(1. - max(dot(n, V), 0.), 5.); vec3 R = reflect(-V, n); vec3 e = textureLod(env, vec3(R.x, abs(R.y), R.z), 2.5).rgb;
@@ -89,7 +120,7 @@ void main() {
   vec4 t = texture2D(map, vU); if (look.x > .5 && t.a < .42) discard;
   vec3 a = pow(t.rgb, vec3(2.2)) * tint; vec3 N = normalize(vN); if (look.x < .5 && !gl_FrontFacing) N = -N;
   float nl = dot(N, sunDir); float d = look.x > .5 ? clamp(nl * .55 + .42, .0, 1.) : max(nl, 0.);
-  vec3 V = normalize(eye - vP); float sh = look.x > .5 ? 1. : 1. - dynShadow(vP) * .7;
+  vec3 V = normalize(eye - vP); float sh = look.x > .5 || d * vB.x <= 0. ? 1. : 1. - dynShadow(vP) * .7;
   vec3 l = SUN * d * vB.x * sh + mix(vec3(.52, .42, .31), vec3(.62, .74, .95), N.y * .5 + .5) * vB.y + vec3(1.05, .98, .86) * (.62 + .38 * N.y) * vB.z;
   if (look.x > .5) l += vec3(.75, .85, .22) * pow(max(dot(-V, sunDir), 0.), 3.) * vB.x * .8;
   vec3 c = a * l + look.w * SUN * vB.x * pow(max(dot(N, normalize(V + sunDir)), 0.), 40.) * .25;
@@ -107,17 +138,6 @@ void main() { vec4 t = ring > .5 ? texture2D(map, vU) : vec4(1.); vec3 c;
   if (ring > .5) { if (t.a < .4) discard; c = pow(t.rgb, vec3(2.2)) * 1.25; }
   else { vec2 f = floor(vP.xz / vec2(38., 27.)); float h = fract(sin(dot(f, vec2(12.98, 78.23))) * 43758.5); float g = texture2D(map, vP.xz * .02).g; c = mix(vec3(.20, .30, .06), vec3(.36, .38, .12), h) * (.6 + .8 * g); vec2 e = abs(fract(vP.xz / vec2(38., 27.)) - .5); c = mix(c, vec3(.30, .22, .12), smoothstep(.47, .49, max(e.x, e.y))); }
   float d = length(vP - eye); gl_FragColor = vec4(mix(c, fog.rgb, 1. - exp(-d * (ring > .5 ? .0011 : .0036))), 1.); }`;
-
-const hex = (h: string) => Color3.FromHexString(h).toLinearSpace();
-/** colour, texture, tile size (m), relief, gloss, ageing */
-const LOOK: Record<string, [string, string?, number?, number?, number?, number?]> = {
-  cream: ['#e8cb92', 'plaster', 2.4, .5, 0, .55], maroon: ['#93392d', 'plaster', 2.4, .5, .12, .45], white: ['#eae4d6', 'plaster', 2.4, .5, 0, .6],
-  wallroom: ['#efdcae', 'plaster', 2.4, .3, 0, .18], dado: ['#a8584a', 'plaster', 2.4, .3, .15, .2], ceil: ['#efeadf', 'plaster', 3, .15, 0, .15], skirt: ['#6d2c24', 'plaster', 2, .4, 0, .6],
-  tile: ['#9c9084', 'tile', 1.6, .12, .8, .12], ground: ['#c39a6d', 'dirt', 5.5, .8, 0, .35], path: ['#b7a58b', 'paver', 2.2, .9, 0, .4], road: ['#63615f', 'asphalt', 3.5, .7, .06, .2], roof: ['#8d877f', 'plaster', 4, .4, 0, .8],
-  green: ['#2f4f3e', 'wood', 1.2, .25, .22, .2], wood: ['#80502d', 'wood', 1.1, .3, .25, .15], stage: ['#a3744a', 'wood', 1.6, .3, .35, .15], kerb: ['#cfc9bd', 'plaster', 2, .5, 0, .5], blue: ['#2f63a8', 'plaster', 2, .3, .15, .3],
-  iron: ['#2a2c2e', , , , .3], steel: ['#a3a8ab', , , , .5], glass: ['#222a30', , , , .95], tank: ['#17181a', , , , .25], solar: ['#16234a', , , , .7], yellow: ['#e3a01b', , , , .45, .1], rubber: ['#1c1d20', , , , .15], screen: ['#0c0d10', , , , .5],
-  lime: ['#9cc4c6', 'plaster', 2.4, .5, 0, .5], limelow: ['#4f8087', 'plaster', 2.4, .5, .05, .5], oxide: ['#8e3b2c', 'tile', 2.4, .05, .6, .15], brick: ['#a65a3c', 'paver', 1.1, .7, 0, .25], conc: ['#dcd8ce', 'plaster', 3, .3, 0, .3], pave: ['#bdb6a8', 'paver', 2.4, .8, 0, .25], lawn: ['#6f9238', 'dirt', 3, .7, 0, .5],
-};
 
 export class Campus {
   root: TransformNode;
@@ -160,9 +180,9 @@ export class Campus {
     return t;
   }
 
-  private shader(name: string, kind: string, uniforms: string[], samplers: string[], attributes: string[]) {
+  private shader(name: string, kind: string, uniforms: string[], samplers: string[], attributes: string[], defines: string[] = []) {
     const m = new ShaderMaterial(name, this.scene, kind, {
-      attributes, uniforms: ['world', 'viewProjection', 'eye', 'sunDir', 'fog', 'castMat', 'castOn', ...uniforms], samplers: ['castMap', ...samplers],
+      attributes, uniforms: ['world', 'viewProjection', 'eye', 'sunDir', 'fog', 'castMat', 'castOn', ...uniforms], samplers: ['castMap', ...samplers], defines,
     });
     m.sideOrientation = 1;
     m.setVector3('sunDir', this.sun);
@@ -186,31 +206,27 @@ export class Campus {
     for (const k of ['plaster', 'tile', 'dirt', 'paver', 'asphalt', 'wood']) { tx[k] = this.tex(k, { aniso: 8 }); nm[k] = this.tex(k + '_n'); }
     for (const k of ['bldg', 'room', 'ground', 'home', 'college']) lm[k] = this.tex('lm_' + k, { clamp: true, noMip: true });
 
+    // Walls, floors, rails …: everything with the same baked light and the same texture is one mesh. Signs keep their own picture.
+    const joint = new Map<string, { group: string; tex: string; list: Mesh[]; names: string[] }>();
+    const dress = (m: Mesh, mat: ShaderMaterial, group: string, tex: string) => {
+      mat.setTexture('bump', nm[tex]); mat.setTexture('wear', tx.plaster); mat.setTexture('lm', lm[group]); mat.setTexture('env', this.env);
+      m.material = mat; m.isPickable = false; m.parent = this.root; m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true;
+    };
     for (const m of world.meshes as Mesh[]) {
       if (!m.getTotalVertices() || !m.material) continue;
       const name = m.material.name, id = name.startsWith('sign_') ? name.slice(5) : '', l = LOOK[name] ?? ['#c8c2b4'];
-      let p: string | undefined = m.name; // glTF primitives keep their group's name
-      const group = /^(bldg|room|ground|home|college)/.exec(p + '')?.[1] ?? /^(bldg|room|ground|home|college)/.exec(m.parent?.name ?? '')?.[1] ?? 'bldg';
+      const group = /^(bldg|room|ground|home|college)/.exec(m.name)?.[1] ?? /^(bldg|room|ground|home|college)/.exec(m.parent?.name ?? '')?.[1] ?? 'bldg'; // glTF primitives keep their group's name
+      if (!id) { const tex = l[1] ?? 'plaster', k = `${group}.${tex}`, j = joint.get(k) ?? { group, tex, list: [], names: [] }; j.list.push(m); j.names.push(name); joint.set(k, j); continue; }
       const mat = this.shader(`${group}.${name}`, 'school', ['tint', 'opt', 'kind'], ['map', 'bump', 'wear', 'lm', 'env'], ['position', 'normal', 'uv', 'uv2']);
-      const c = hex(l[0]);
-      mat.setColor3('tint', c);
-      mat.setVector4('opt', id ? new Vector4(1, 0, id === 'board' ? .1 : 0, 0) : new Vector4(l[2] ?? 1, l[3] ?? 0, l[4] ?? 0, l[5] ?? 0));
-      mat.setVector4('kind', new Vector4(l[1] && !id ? 1 : 0, id ? 1 : 0, 0, 0));
-      mat.setTexture('bump', nm[l[1] ?? 'plaster']);
-      mat.setTexture('wear', tx.plaster);
-      mat.setTexture('lm', lm[group]);
-      mat.setTexture('env', this.env);
-      if (id) {
-        const t = this.sign(id, paint);
-        mat.setTexture('map', t);
-      } else mat.setTexture('map', tx[l[1] ?? 'plaster']);
-      m.material = mat;
-      m.isPickable = false;
-      m.parent = this.root;
-      m.freezeWorldMatrix();
-      m.doNotSyncBoundingInfo = true;
-      this.mats.set(`${group}.${name}`, mat);
-      s.addMesh(m);
+      mat.setColor3('tint', hex(l[0])); mat.setVector4('opt', new Vector4(1, 0, id === 'board' ? .1 : 0, 0)); mat.setVector4('kind', new Vector4(0, 1, 0, 0));
+      mat.setTexture('map', this.sign(id, paint));
+      dress(m, mat, group, 'plaster'); this.mats.set(`${group}.${name}`, mat); s.addMesh(m);
+    }
+    for (const [k, { group, tex, list, names }] of joint) {
+      const mat = this.shader(k, 'school', [], ['map', 'bump', 'wear', 'lm', 'env'], ['position', 'normal', 'uv', 'uv2', 'part'], ['#define JOINED']);
+      mat.setTexture('map', tx[tex]);
+      dress(join(k, list, [VertexBuffer.PositionKind, VertexBuffer.NormalKind, VertexBuffer.UVKind, VertexBuffer.UV2Kind], s, 'part', names.map((n) => Math.max(0, PAINT.indexOf(n)))), mat, group, tex); this.mats.set(k, mat);
+      for (const m of list) m.dispose(true, false);
     }
     const blocks: Record<string, Mesh[]> = {};
     for (const m of props.meshes as Mesh[]) {
@@ -257,6 +273,7 @@ export class Campus {
     this.outside(tx);
     this.doors();
     this.solids();
+    for (const m of [...this.root.getChildMeshes(), ...this.props.flatMap((p) => p.parts.map((x) => x.mesh))]) (m as Mesh).geometry?.clearCachedData(); // these shapes are on the graphics card now and never change
   }
 
   /** (Re)paints a sign, notice, poster or the blackboard. */

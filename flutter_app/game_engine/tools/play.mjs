@@ -1,6 +1,6 @@
 // Plays a whole adventure in Chrome with real movement and taps, and takes pictures on the way.
 // node tools/play.mjs <out folder> [from state] [until state] [quality] [width x height] [speed]
-// WRONG=1 picks a wrong answer first at every question; EVERY=n takes a picture every n steps; MAX=n pictures per state.
+// CHAR=male plays the other volunteer; WRONG=1 picks a wrong answer first at every question; EVERY=n takes a picture every n steps; MAX=n pictures per state.
 import puppeteer from 'puppeteer-core';
 const [out = 'shots', from = '', until = 'MISSION_COMPLETED', quality = 'high', size = '1280x640', skip = '1'] = process.argv.slice(2);
 const [w, h] = size.split('x').map(Number), sleep = (m) => new Promise((r) => setTimeout(r, m));
@@ -13,7 +13,7 @@ await g.evaluate((q, from) => { localStorage.setItem('mq.settings', JSON.stringi
 await g.reload(); let n = 0; const shot = async (k) => { await g.screenshot({ path: `${out}/${String(n++).padStart(3, '0')}_${k}.jpg`, type: 'jpeg', quality: 80 }); };
 await g.waitForSelector('.menu [data-go]', { timeout: 90000 }); await sleep(1800); if (process.env.WRONG) await g.evaluate(() => { window.__wrong = true; }); await shot('menu'); const t0 = Date.now();
 await g.click('.menu [data-go]');
-if (!from) { await g.waitForSelector('.pick', { timeout: 30000 }); await sleep(1500); await shot('pick'); await g.click('.opt.f'); await sleep(900); await shot('pick_f'); await g.click('[data-ok]'); }
+if (!from) { await g.waitForSelector('.pick', { timeout: 30000 }); await sleep(1500); await shot('pick'); await g.click(process.env.CHAR === 'male' ? '.opt.m' : '.opt.f'); await sleep(900); await shot('pick_f'); await g.click('[data-ok]'); }
 let state = '', since = Date.now(), every = 0, spot = ''; const seen = {};
 for (;;) {
   await sleep(90);

@@ -1,0 +1,20 @@
+// What fills the memory and the frame: node tools/audit.mjs <build folder> <quality> <state>
+import { browser, open, serve, sleep } from './lab.mjs';
+const [dir, q = 'medium', st = 'SCHOOL_ENTERED'] = process.argv.slice(2);
+const s = await serve(dir), b = await browser({ free: true }), g = await open(b, s.url, { q, st }); await sleep(4000);
+const r = await g.evaluate(async () => {
+  const G = window.game, e = G.stage.engine, sc = G.stage.scene, gl = e._gl, ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  const names = new Map(); for (const t of sc.textures) { const i = t.getInternalTexture?.(); if (i) names.set(i, (names.get(i) ?? '') + ' ' + (t.name ?? '').split('/').pop().slice(0, 40)); }
+  const tex = e.getLoadedTexturesCache().map((t) => ({ w: t.width, h: t.height, d: t.depth, cube: t.isCube, type: t.type, fmt: t.format, mip: t.generateMipMaps, src: t.source, label: (t.label ?? '').slice(0, 40), n: names.get(t)?.slice(0, 120), mb: +(t.width * t.height * Math.max(1, t.depth || 1) * (t.isCube ? 6 : 1) * ({ 0: 4, 1: 16, 2: 8 }[t.type] ?? 4) * (t.generateMipMaps ? 1.33 : 1) / 1048576).toFixed(2) })).sort((x, y) => y.mb - x.mb);
+  const m = async () => { const qs = [], t = G.tick; G.tick = function (dt) { const Q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, Q); t.call(G, dt); gl.endQuery(ext.TIME_ELAPSED_EXT); qs.push(Q); }; await new Promise((r) => setTimeout(r, 2500)); G.tick = t; await new Promise((r) => setTimeout(r, 400)); const a = qs.filter((x) => gl.getQueryParameter(x, gl.QUERY_RESULT_AVAILABLE)).map((x) => gl.getQueryParameter(x, gl.QUERY_RESULT) / 1e6).sort((a, b) => a - b); return +a[a.length >> 1].toFixed(2); };
+  const gpu = { all: await m() }, part = async (n, f) => { const l = sc.meshes.filter((x) => f(x) && x.isEnabled()); l.forEach((x) => x.setEnabled(false)); gpu['without ' + n] = await m(); l.forEach((x) => x.setEnabled(true)); };
+  const P = new Set([...G.people].flatMap((p) => p.meshes));
+  await part('people', (x) => P.has(x)); await part('props', (x) => x.hasThinInstances); await part('building', (x) => /^(bldg|ground|room)\./.test(x.material?.name ?? '')); await part('sky+land', (x) => ['sky', 'land', 'far'].includes(x.name)); await part('everything', () => true);
+  const sh = G.stage.shadow; if (sh) { const map = sh.getShadowMap(), l = map.renderList; const c = G.stage.castFrom; G.stage.castFrom = () => {}; map.renderList = []; gpu['without shadow casters'] = await m(); G.stage.castFrom = c; map.renderList = l; }
+  const pi = G.stage.pipe; const fx = pi.fxaaEnabled; pi.fxaaEnabled = false; gpu['without fxaa'] = await m(); pi.fxaaEnabled = fx; const ms = pi.samples; pi.samples = 1; gpu['msaa 1 (was ' + ms + ')'] = await m(); pi.samples = ms;
+  const meshes = sc.meshes.filter((x) => x.isEnabled() && x.getTotalVertices()); const act = sc.getActiveMeshes();
+  const kinds = {}; for (const p of G.people) kinds[p.kind] ??= { meshes: p.meshes.length, tris: p.meshes.reduce((a, x) => a + x.getTotalIndices() / 3, 0), mats: new Set(p.meshes.map((x) => x.material)).size, morph: p.meshes.map((x) => x.morphTargetManager?.numTargets ?? 0) };
+  return { gpu, tex: tex.slice(0, 70), texAll: tex.length, sum: +tex.reduce((a, t) => a + t.mb, 0).toFixed(0), meshes: meshes.length, active: act.length, mats: sc.materials.length, props: G.campus.props.map((p) => [p.key, p.n, p.shown, p.parts.map((x) => x.mesh.getTotalIndices() / 3)]), kinds, world: meshes.filter((x) => /^(bldg|ground|room|home|college)\./.test(x.material?.name ?? '')).map((x) => [x.material.name, x.getTotalIndices() / 3, act.data.includes(x) ? 1 : 0]), bones: e.getCaps().textureFloat, caps: { astc: !!e.getCaps().astc, s3tc: !!e.getCaps().s3tc, bptc: !!e.getCaps().bptc } };
+});
+console.log(JSON.stringify(r.gpu)); console.log('textures', r.texAll, r.sum, 'MB'); for (const t of r.tex) console.log(t.mb, `${t.w}x${t.h}x${t.d}${t.cube ? ' cube' : ''}`, 'type', t.type, 'src', t.src, t.label, '|', t.n ?? '');
+delete r.tex; delete r.gpu; console.log(JSON.stringify(r)); await b.close(); s.close();

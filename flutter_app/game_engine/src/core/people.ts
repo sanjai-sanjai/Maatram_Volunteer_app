@@ -1,6 +1,8 @@
-import { AssetContainer, Matrix, Mesh, PBRMaterial, Quaternion, Scene, TransformNode, Vector3, Color3, type AbstractMesh, type Plane } from './babylon';
+import { AssetContainer, Matrix, Mesh, PBRMaterial, Quaternion, Scene, TransformNode, Vector3, Color3, type RawTexture, type AbstractMesh, type Plane } from './babylon';
 import type { MorphTargetManager } from '@babylonjs/core/Morph/morphTargetManager';
 import type { Campus } from './campus';
+import { CASTER, shadowOnly } from './join';
+import type { Owned } from './stage';
 
 interface Clip { at: number; n: number; sec: number; hip: number; speed?: number }
 
@@ -18,7 +20,7 @@ export class Motion {
   }
 }
 
-const qa = new Quaternion(), qb = new Quaternion(), qr = new Quaternion(), tr = new Vector3(), one = Vector3.One();
+const qa = new Quaternion(), qb = new Quaternion(), qr = new Quaternion();
 // Blender's Z-up world to glTF's Y-up world, applied to the root joint only.
 const UP = new Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -38,6 +40,18 @@ function face(src: MorphTargetManager) {
   }
   return copy;
 }
+/** Sends new bone positions into the place they already have on the graphics card. The engine would ask for a new place every time. */
+function bones(t: RawTexture) {
+  const i = t.getInternalTexture()!, e = t.getScene()!.getEngine() as unknown as { _gl: WebGL2RenderingContext; _bindTextureDirectly(k: number, t: unknown, f?: boolean): void; _unpackFlipY(v: boolean): void }, gl = e._gl; let first = true;
+  return { update(d: Float32Array) {
+    if (first) { first = false; t.update(d); return; }
+    e._bindTextureDirectly(gl.TEXTURE_2D, i, true); e._unpackFlipY(false);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, i.width, i.height, gl.RGBA, gl.FLOAT, d);
+    e._bindTextureDirectly(gl.TEXTURE_2D, null);
+  } };
+}
+/** How far to move towards a target in [dt] seconds: at 60 pictures a second exactly k / 60, and the same movement over time at any other rate. */
+export const ease = (k: number, dt: number) => 1 - Math.max(0, 1 - k / 60) ** (dt * 60);
 export const turn = (a: number, b: number, t: number) => a + wrap(b - a) * Math.min(1, t);
 
 interface Track { clip: Clip; t: number; speed: number; loop: boolean; w: number; len: number; done?: () => void }
@@ -60,12 +74,17 @@ export const ACT: Record<string, string[]> = {
 export class Person {
   root: TransformNode;
   meshes: AbstractMesh[] = [];
+  /** What throws this person's shadow: one plain body, and the hair with its gaps. */
+  casters: AbstractMesh[] = [];
   yaw = 0;
   wantYaw: number | null = null;
   lookAt: Vector3 | null = null;
   /** Where this person's eyes are, also right after being moved. */
   get eyes() { return this.position.add(new Vector3(0, this.seated ? 1.15 : 1.5, 0)); }
   visible = true;
+  /** Outside the picture that is drawn next. */
+  away = false;
+  locate(planes: Plane[]) { this.away = !this.inView(planes); }
   seated = false;
   /** 0..1 mouth opening right now, driven by the voice. */
   mouth = 0;
@@ -74,9 +93,9 @@ export class Person {
   rate = 1;
   private sex: 'm' | 'f';
   private mats: Float32Array;
-  private glob: Matrix[] = [];
-  private loc: Matrix = new Matrix();
-  private inv: Matrix[] = [];
+  /** Where every bone is in the body (12 numbers each: three axes and the place), and the way back to the resting pose. */
+  private glob: Float64Array;
+  private inv: Float64Array;
   private parent: number[] = [];
   private pos: Vector3[] = [];
   private map: number[] = [];
@@ -104,14 +123,14 @@ export class Person {
     const sk = inst.skeletons[0];
     const n = sk.bones.length;
     this.mats = new Float32Array(16 * (n + 1)).map((_, i) => (i % 5 === 0 && i % 16 < 16 && [0, 5, 10, 15].includes(i % 16) ? 1 : 0));
+    this.glob = new Float64Array(12 * n); this.inv = new Float64Array(12 * n);
     const arm = sk.bones[0].getTransformNode()!.parent as TransformNode;
     this.scale = Matrix.Compose(arm.scaling, Quaternion.Identity(), Vector3.Zero());
     sk.bones.forEach((b, i) => {
       const node = b.getTransformNode()!;
       this.parent.push(b.getParent() ? sk.bones.indexOf(b.getParent()!) : -1);
       this.pos.push(node.position.clone());
-      this.inv.push(b.getAbsoluteInverseBindMatrix().clone());
-      this.glob.push(new Matrix());
+      const v = b.getAbsoluteInverseBindMatrix().m; for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) this.inv[i * 12 + r * 3 + c] = v[r * 4 + c];
       this.map.push(motion.bones.indexOf(b.name));
       this.mats[16 * i] ||= 0;
     });
@@ -129,6 +148,7 @@ export class Person {
       m.alwaysSelectAsActiveMesh = false;
       m.isPickable = false;
       m.receiveShadows = false;
+      if (m.name === CASTER) { shadowOnly(m, scene); this.casters.push(m); continue; }
       const mgr = m.morphTargetManager;
       if (mgr) {
         this.faces.push((m.morphTargetManager = face(mgr)));
@@ -139,6 +159,8 @@ export class Person {
       }
       const mat = m.material as PBRMaterial;
       if (mat) this.tune(m as Mesh, mat);
+      if (mat?.name.startsWith('hair')) this.casters.push(m);
+      (m as Owned).owner = this;
       this.meshes.push(m);
     }
     // Drive the skinning matrices directly: far cheaper than 42 scene nodes a person.
@@ -148,7 +170,7 @@ export class Person {
     s._transformMatrices = this.mats;
     s.prepare = () => {};
     s.getTransformMatrices = () => this.mats;
-    if (s._transformMatrixTexture) this.textures.push(s._transformMatrixTexture);
+    if (s._transformMatrixTexture) this.textures.push(bones(s._transformMatrixTexture));
     for (const r of inst.rootNodes) r.setEnabled(false);
     const hip = this.pos[0].y ? Math.abs(this.pos[0].y) : 0.9;
     this.hipScale = hip / (this.clip('idle').hip || hip);
@@ -207,15 +229,15 @@ export class Person {
 
   /** World position of the mouth/eyes, for cameras and labels. */
   head(out = new Vector3()) {
-    const g = this.glob[this.headBone];
-    out.set(g.m[12], g.m[13] + 0.08, g.m[14]);
+    const g = this.glob, o = this.headBone * 12;
+    out.set(g[o + 9], g[o + 10] + 0.08, g[o + 11]);
     return Vector3.TransformCoordinatesToRef(out, this.root.computeWorldMatrix(true), out), out;
   }
 
   hand(side: 'L' | 'R', out = new Vector3()) {
     const i = this.map.indexOf(this.motion.bones.indexOf(`Bip01 ${side} Finger1`));
-    const g = this.glob[i];
-    out.set(g.m[12], g.m[13], g.m[14]);
+    const g = this.glob, o = i * 12;
+    out.set(g[o + 9], g[o + 10], g[o + 11]);
     return Vector3.TransformCoordinatesToRef(out, this.root.computeWorldMatrix(true), out), out;
   }
 
@@ -228,12 +250,12 @@ export class Person {
 
   /** [near]: people closer than this are always refreshed, because their shadow can be in the picture. */
   update(dt: number, eye: Vector3, planes?: Plane[], near = 2.5) {
-    if (!this.visible) return;
+    if (!this.visible) { this.settle(); return; }
     if (this.wantYaw !== null) {
-      this.yaw = turn(this.yaw, this.wantYaw, dt * 6);
+      this.yaw = turn(this.yaw, this.wantYaw, ease(6, dt));
       if (Math.abs(wrap(this.wantYaw - this.yaw)) < 0.02) this.wantYaw = null;
     }
-    this.root.rotation.y = this.yaw;
+    this.root.rotation.y = this.yaw; this.settle();
     const d = Vector3.Distance(eye, this.position);
     // Far people are refreshed less often.
     const every = d > 30 ? 4 : d > 16 ? 2 : 1, seen = !planes || d < near || this.inView(planes), back = seen && !this.seen;
@@ -241,9 +263,17 @@ export class Person {
     if (!back && (seen ? this.tick % every : this.skip < AWAY)) return; // coming into the picture: right at once
     this.pose(this.skip, d);
     this.skip = 0;
-    if (this.campus && d < 45) this.relight(seen && !back ? Math.min(1, dt * every * 5) : 1);
+    if (this.campus && d < 45) this.relight(seen && !back ? ease(5, dt * every) : 1);
   }
   private tick = Math.floor(Math.random() * 4);
+  private last = new Vector3(NaN, 0, 0); private lastYaw = 0; private rest = 0;
+  /** Someone who has not moved for a few pictures needs no new position in every one; the first step ends that. */
+  private settle() {
+    const p = this.root.position, y = this.root.rotation.y;
+    if (p.equals(this.last) && y === this.lastYaw) { if (++this.rest === 4) for (const m of this.meshes) m.freezeWorldMatrix(); return; }
+    if (this.rest >= 4) for (const m of this.meshes) m.unfreezeWorldMatrix();
+    this.rest = 0; this.last.copyFrom(p); this.lastYaw = y;
+  }
 
   private calm = -1;
   /** After a change of light or picture quality the materials are looked at again. */
@@ -308,31 +338,37 @@ export class Person {
       const a = wrap(Math.atan2(dx, dz) - this.yaw);
       if (Math.abs(a) < 1.9) { hy = Math.max(-1, Math.min(1, a)); hp = Math.max(-0.35, Math.min(0.35, -Math.atan2(dy, Math.hypot(dx, dz)))); }
     }
-    this.look[0] += (hy - this.look[0]) * Math.min(1, dt * 5);
-    this.look[1] += (hp - this.look[1]) * Math.min(1, dt * 5);
+    this.look[0] += (hy - this.look[0]) * ease(5, dt);
+    this.look[1] += (hp - this.look[1]) * ease(5, dt);
 
-    const nb = this.motion.bones.length, c = this.cur;
-    for (let i = 0; i < this.parent.length; i++) {
-      const b = this.map[i], p = this.parent[i];
-      qa.set(c[b * 4], c[b * 4 + 1], c[b * 4 + 2], c[b * 4 + 3]);
-      const l = 1 / Math.sqrt(qa.x * qa.x + qa.y * qa.y + qa.z * qa.z + qa.w * qa.w);
-      qa.scaleInPlace(l);
-      if (p < 0) {
-        UP.multiplyToRef(qa, qb);
-        tr.set(c[nb * 4], c[nb * 4 + 2] * this.hipScale, -c[nb * 4 + 1]);
-        Matrix.ComposeToRef(one, qb, tr, this.loc);
-        this.loc.multiplyToRef(this.scale, this.glob[i]);
-        continue;
+    const nb = this.motion.bones.length * 4, c = this.cur, G = this.glob, I = this.inv, M = this.mats, neck = this.parent[this.headBone];
+    for (let i = 0, o = 0, n = this.parent.length; i < n; i++, o += 12) {
+      const b = this.map[i] * 4, p = this.parent[i];
+      let x = c[b], y = c[b + 1], z = c[b + 2], w = c[b + 3], tx: number, ty: number, tz: number;
+      const l = 1 / Math.sqrt(x * x + y * y + z * z + w * w); x *= l; y *= l; z *= l; w *= l;
+      if (p < 0) { qa.set(x, y, z, w); UP.multiplyToRef(qa, qb); x = qb.x; y = qb.y; z = qb.z; w = qb.w; tx = c[nb]; ty = c[nb + 2] * this.hipScale; tz = -c[nb + 1]; }
+      else {
+        if (i === this.headBone || i === neck) { // Biped bones point along X: yaw turns about X, pitch about Z.
+          Quaternion.RotationYawPitchRollToRef(0, this.look[0] * 0.5, this.look[1] * 0.5, qr);
+          qa.set(x, y, z, w); qa.multiplyToRef(qr, qb); x = qb.x; y = qb.y; z = qb.z; w = qb.w;
+        }
+        const t = this.pos[i]; tx = t.x; ty = t.y; tz = t.z;
       }
-      if (i === this.headBone || this.parent[this.headBone] === i) {
-        // Biped bones point along X: yaw turns about X, pitch about Z.
-        Quaternion.RotationYawPitchRollToRef(0, this.look[0] * 0.5, this.look[1] * 0.5, qr);
-        qa.multiplyToRef(qr, qb);
-        Matrix.ComposeToRef(one, qb, this.pos[i], this.loc);
-      } else Matrix.ComposeToRef(one, qa, this.pos[i], this.loc);
-      this.loc.multiplyToRef(this.glob[p], this.glob[i]);
+      // the bone's own turn and place …
+      const a0 = 1 - 2 * (y * y + z * z), a1 = 2 * (x * y + z * w), a2 = 2 * (x * z - y * w), a3 = 2 * (x * y - z * w), a4 = 1 - 2 * (x * x + z * z), a5 = 2 * (y * z + x * w), a6 = 2 * (x * z + y * w), a7 = 2 * (y * z - x * w), a8 = 1 - 2 * (x * x + y * y);
+      // … after its parent's (the first one after the body's size)
+      let g0: number, g1: number, g2: number, g3: number, g4: number, g5: number, g6: number, g7: number, g8: number, g9: number, g10: number, g11: number;
+      if (p < 0) { const s = this.scale.m; g0 = s[0]; g1 = s[1]; g2 = s[2]; g3 = s[4]; g4 = s[5]; g5 = s[6]; g6 = s[8]; g7 = s[9]; g8 = s[10]; g9 = s[12]; g10 = s[13]; g11 = s[14]; }
+      else { const q = p * 12; g0 = G[q]; g1 = G[q + 1]; g2 = G[q + 2]; g3 = G[q + 3]; g4 = G[q + 4]; g5 = G[q + 5]; g6 = G[q + 6]; g7 = G[q + 7]; g8 = G[q + 8]; g9 = G[q + 9]; g10 = G[q + 10]; g11 = G[q + 11]; }
+      const m0 = a0 * g0 + a1 * g3 + a2 * g6, m1 = a0 * g1 + a1 * g4 + a2 * g7, m2 = a0 * g2 + a1 * g5 + a2 * g8, m3 = a3 * g0 + a4 * g3 + a5 * g6, m4 = a3 * g1 + a4 * g4 + a5 * g7, m5 = a3 * g2 + a4 * g5 + a5 * g8;
+      const m6 = a6 * g0 + a7 * g3 + a8 * g6, m7 = a6 * g1 + a7 * g4 + a8 * g7, m8 = a6 * g2 + a7 * g5 + a8 * g8, m9 = tx * g0 + ty * g3 + tz * g6 + g9, m10 = tx * g1 + ty * g4 + tz * g7 + g10, m11 = tx * g2 + ty * g5 + tz * g8 + g11;
+      G[o] = m0; G[o + 1] = m1; G[o + 2] = m2; G[o + 3] = m3; G[o + 4] = m4; G[o + 5] = m5; G[o + 6] = m6; G[o + 7] = m7; G[o + 8] = m8; G[o + 9] = m9; G[o + 10] = m10; G[o + 11] = m11;
+      // what the skin needs: from the resting pose to here
+      for (let r = 0, d = i * 16, v = o; r < 4; r++, d += 4, v += 3) {
+        const u = I[v], e = I[v + 1], f = I[v + 2], k = r === 3 ? 1 : 0;
+        M[d] = u * m0 + e * m3 + f * m6 + k * m9; M[d + 1] = u * m1 + e * m4 + f * m7 + k * m10; M[d + 2] = u * m2 + e * m5 + f * m8 + k * m11; M[d + 3] = k;
+      }
     }
-    for (let i = 0; i < this.parent.length; i++) this.inv[i].multiplyToArray(this.glob[i], this.mats, i * 16);
     for (const t of this.textures) t.update(this.mats);
     if (dist < 14 && this.seen) this.faceUpdate(dt);
   }
@@ -343,7 +379,7 @@ export class Person {
   }
   private vis = 0;
   private faceUpdate(dt: number) {
-    const k = Math.min(1, dt * 16), m = this.mouth;
+    const k = ease(16, dt), m = this.mouth;
     this.vis += dt * (5 + m * 7);
     const p = Math.sin(this.vis) * 0.5 + 0.5, q = Math.sin(this.vis * 1.7 + 1) * 0.5 + 0.5;
     this.set('aa', m * (0.35 + 0.5 * p), k);
@@ -354,14 +390,14 @@ export class Person {
     this.blink -= dt;
     if (this.blink < -0.13) this.blink = 1.8 + Math.random() * 4;
     const b = this.blink < 0 ? 1 : this.face === 'smile' ? .14 : 0;
-    this.set('blinkL', b, Math.min(1, dt * 30));
-    this.set('blinkR', b, Math.min(1, dt * 30));
-    const e = Math.min(1, dt * 4);
+    this.set('blinkL', b, ease(30, dt));
+    this.set('blinkR', b, ease(30, dt));
+    const e = ease(4, dt);
     this.set('smile', this.face === 'smile' ? 1 - m * .4 : this.face === 'neutral' ? 0.32 : 0, e);
     this.set('worry', this.face === 'worry' || this.face === 'think' ? 0.7 : this.face === 'smile' ? .22 : .08, e);
     this.set('frown', this.face === 'think' ? 0.35 : 0, e);
   }
 
   tint(c: Color3) { this.thaw(); for (const m of this.pbr) m.emissiveColor = c; }
-  dispose() { for (const f of this.faces) { (f as unknown as { _targetStoreTexture: unknown })._targetStoreTexture = null; f.dispose(); } /* the shapes stay for the others */ for (const m of this.meshes) m.dispose(false, false); for (const p of this.pbr) p.dispose(false, false); this.root.dispose(); }
+  dispose() { for (const f of this.faces) { (f as unknown as { _targetStoreTexture: unknown })._targetStoreTexture = null; f.dispose(); } /* the shapes stay for the others */ for (const m of new Set([...this.meshes, ...this.casters])) m.dispose(false, false); for (const p of this.pbr) p.dispose(false, true); /* this person's hold on the pictures; the model keeps its own */ this.root.dispose(); }
 }

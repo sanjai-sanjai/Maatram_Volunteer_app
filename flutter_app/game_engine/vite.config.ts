@@ -9,9 +9,15 @@ const GAME = resolve(process.env.GAME_OUT ?? '../assets/game');
 // local server. Everything is bundled; nothing comes from a CDN.
 export default defineConfig({
   base: './',
-  build: { outDir: GAME, emptyOutDir: false, target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 4000, sourcemap: false },
+  build: { outDir: GAME, emptyOutDir: false, target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 4000, sourcemap: false,
+    // one file with all shader texts instead of sixty small ones that ask for each other in turn
+    rollupOptions: { output: { manualChunks: (id) => (/@babylonjs[\\/]core[\\/]Shaders[\\/]/.test(id) ? 'shaders' : undefined) } } },
   optimizeDeps: { exclude: ['@babylonjs/havok'] },
   plugins: [{
+    // The game draws with WebGL 2 and plain PBR materials. The engine also brings every shader for WebGPU and the OpenPBR material along; nothing here can ask for them.
+    name: 'leave-out-unused-shaders', enforce: 'pre',
+    load(id) { return /[\\/]@babylonjs[\\/].*([\\/]ShadersWGSL[\\/]|openpbr[^\\/]*\.js)/i.test(id) ? { code: 'export default {};', syntheticNamedExports: true, moduleSideEffects: false } : null; },
+  }, {
     name: 'game-packs', // while developing, serve the packs straight from the app's assets
     configureServer(s) {
       s.middlewares.use((q, r, next) => {

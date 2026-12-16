@@ -67,7 +67,7 @@ export class Sound {
   private load(p: string) {
     let b = this.buf.get(p);
     if (!b) {
-      b = this.pack.has(p) && this.ctx ? this.ctx.decodeAudioData(this.pack.bytes(p).slice(0)).catch((e) => { this.failed.add(p); console.warn('This sound could not be played:', p, e); return null; }) : Promise.resolve(null);
+      b = this.pack.has(p) && this.ctx ? this.pack.need(p).then((d) => this.ctx ? this.ctx.decodeAudioData(d) : null).catch((e) => { this.failed.add(p); console.warn('This sound could not be played:', p, e); return null; }) : Promise.resolve(null);
       if (this.ctx) this.buf.set(p, b);
     }
     return b;
@@ -83,15 +83,17 @@ export class Sound {
     s.connect(g).connect(this.bus[bus]); s.start();
   }
 
+  private wish = new Map<string, string>();
   /** Starts or cross-fades a loop. Empty name stops it. */
   async loop(slot: string, name: string, gain = 1, fade = 2, bus: Bus = slot === 'music' ? 'music' : 'world') {
     if (!this.ctx) return;
+    this.wish.set(slot, name);
     const old = this.loops.get(slot), c = this.ctx;
     if (old && name && old.name === name) { old.gain.gain.setTargetAtTime(gain, c.currentTime, fade / 3); return; } // already playing: only the volume changes
     if (old) { old.gain.gain.setTargetAtTime(0, c.currentTime, fade / 3); old.src.stop(c.currentTime + fade * 1.6); this.loops.delete(slot); if (slot === 'music') setTimeout(() => { if (![...this.loops.values()].some((l) => l.name === old.name)) this.buf.delete(`audio/${old.name}.mp3`); }, fade * 1600 + 500); } // unpacked music takes 13 to 20 MB
     if (!name) return;
     const b = await this.load(`audio/${name}.mp3`);
-    if (!b || this.loops.has(slot)) return;
+    if (!b || !this.ctx || this.loops.has(slot) || this.wish.get(slot) !== name) return; // something else was asked for while this one was being fetched
     const s = c.createBufferSource(), g = c.createGain();
     // loops carry a little of their own start and end, so that the seam cannot be heard
     s.buffer = b; s.loop = true; const len = this.lengths()[name] ?? b.duration - .24; s.loopStart = .12; s.loopEnd = Math.min(b.duration, .12 + len); g.gain.value = 0; g.gain.setTargetAtTime(gain, c.currentTime, fade / 3);
@@ -102,10 +104,11 @@ export class Sound {
 
   /** Speaks one line. Resolves true when it was heard to the end, false when there is no recording. */
   async say(id: string, rate = 1, muffled = false): Promise<boolean> {
-    this.hush();
+    this.hush(); const mine = this.turn;
     const file = `voice/${id}.m4a`, b = await this.load(file);
-    this.heard = [...this.heard.filter((f) => f !== file), file]; while (this.heard.length > 3) this.buf.delete(this.heard.shift()!); // only the last lines stay unpacked, for "hear it again"
+    this.heard = [...this.heard.filter((f) => f !== file), file]; while (this.heard.length > 3) { const f = this.heard.shift()!; if (!this.soon.includes(f)) this.buf.delete(f); } // only the last lines stay unpacked, for "hear it again"
     if (b && this.ctx && this.ctx.state !== 'running' && this.want) await Promise.race([this.ctx.resume().catch(() => undefined), new Promise((r) => setTimeout(r, 400))]);
+    if (mine !== this.turn) return true; // skipped, or another line took over while this one was being fetched
     if (!b || !this.ctx || this.ctx.state !== 'running') return false;
     return new Promise((ok) => {
       const c = this.ctx!, s = c.createBufferSource();
@@ -118,7 +121,17 @@ export class Sound {
     });
   }
   private heard: string[] = [];
-  hush() { const s = this.speech; if (s) { try { s.src.stop(); } catch { /* already finished */ } s.end(); } }
+  private soon: string[] = [];
+  /** Unpacks the lines that are probably spoken next, so a conversation never waits for a file. */
+  ahead(ids: string[]) {
+    const next = ids.map((id) => `voice/${id}.m4a`).filter((f) => this.pack.has(f)); if (!this.ctx) return;
+    for (const f of this.soon) if (!next.includes(f) && !this.heard.includes(f)) this.buf.delete(f);
+    this.soon = next; for (const f of next) void this.load(f);
+  }
+  private turn = 0;
+  /** The number of the newest line. Only that one may speak, and nobody else can stop it. */
+  get now() { return this.turn; }
+  hush(line = this.turn) { if (line !== this.turn) return; this.turn++; const s = this.speech; if (s) { try { s.src.stop(); } catch { /* already finished */ } s.end(); } }
   get speaking() { return !!this.speech; }
 
   update() {
