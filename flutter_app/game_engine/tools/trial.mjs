@@ -2,7 +2,7 @@
 // node tools/trial.mjs <original build> <new build> <out.jsonl> [repeats] [low,medium,high] [1,4]
 // The two versions take turns (A B, B A, …). Every sample: fresh browser, same random numbers, same 15 s walk by the clock (not by the frame). Each line also says whether the charger was in
 // and how fast a fixed piece of work ran (cal), so samples taken while the computer was slowed down can be told apart. summary.py reads the file.
-// AC=1 waits for the charger and repeats a sample during which it was pulled out (Windows slows a computer down on battery).
+// AC=1 waits until the charger is in and the processor runs at its normal speed, and repeats a sample that was slowed down (a hot laptop or one on battery is 3 to 5 times slower).
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { browser, open, serve, sleep } from './lab.mjs';
@@ -24,7 +24,9 @@ const run = async (dir, q, st, slow) => {
     return { cal: +cal.toFixed(1), gaps: f(gaps), js: f(js), gpu: f(gpu), draws: draws / n, tris: Math.round(tris / n), upKB: +(up / n / 1024).toFixed(1), links, walked: walks, heap: m(performance.memory.usedJSHeapSize), tex: m(__gl.tex), buf: m(__gl.buf), rb: m(__gl.rb), peak: m(__gl.peak), programs: __gl.programs, card: G.stage.engine.getGlInfo().renderer.slice(0, 50), px: G.stage.engine.getRenderWidth() + 'x' + G.stage.engine.getRenderHeight() };
   }, 15)); r.problems = g.problems; await b.close(); s.close(); return r;
 };
+const fixed = () => { let x = 1; const a = performance.now(); for (let i = 0; i < 6e6; i++) x = (x * 16807 + i) % 2147483647; return performance.now() - a + (x < 0 ? 1 : 0); };
+const calm = async () => { if (!process.env.AC) return; await sleep(8000); while (power()[0] !== 2 || Math.min(fixed(), fixed(), fixed()) > 200) await sleep(30000); };
 for (let rep = 0; rep < +reps; rep++) for (const slow of slows.split(',').map(Number)) for (const q of qs.split(',')) for (const st of ['SCHOOL_ENTERED', 'PRESENTATION_COMPLETED']) for (const v of rep % 2 ? ['B', 'A'] : ['A', 'B']) {
   if (done.has([v, q, st, slow, rep].join())) continue;
-  try { let r; do { while (process.env.AC && power()[0] !== 2) await sleep(20000); r = { v, q, st, slow, rep, at: new Date().toISOString(), ...(await run(v === 'A' ? A : B, q, st, slow)) }; } while (process.env.AC && power()[0] !== 2); appendFileSync(out, JSON.stringify(r) + '\n'); const s = [...r.gaps].sort((a, b) => a - b); console.log(rep, slow + 'x', q, st.slice(0, 8), v, 'fps', (1000 / (r.gaps.reduce((a, b) => a + b) / r.gaps.length)).toFixed(1), 'p99', s[Math.floor(s.length * .99)], 'cal', r.cal, 'power', r.battery, r.speed); } catch (e) { console.log(rep, slow, q, st, v, 'SAMPLE FAILED', String(e).slice(0, 200)); }
+  try { let r; do { await calm(); r = { v, q, st, slow, rep, at: new Date().toISOString(), ...(await run(v === 'A' ? A : B, q, st, slow)) }; } while (process.env.AC && (power()[0] !== 2 || r.cal > 200 * (slow > 1 ? 4 : 1))); appendFileSync(out, JSON.stringify(r) + '\n'); const s = [...r.gaps].sort((a, b) => a - b); console.log(rep, slow + 'x', q, st.slice(0, 8), v, 'fps', (1000 / (r.gaps.reduce((a, b) => a + b) / r.gaps.length)).toFixed(1), 'p99', s[Math.floor(s.length * .99)], 'cal', r.cal, 'power', r.battery, r.speed); } catch (e) { console.log(rep, slow, q, st, v, 'SAMPLE FAILED', String(e).slice(0, 200)); }
 }

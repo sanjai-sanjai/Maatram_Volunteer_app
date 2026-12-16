@@ -1,5 +1,7 @@
 # Test and performance report (14 December 2026)
 
+> The game was made faster on 16 December 2026 without changing the picture. The newer numbers and checks are in `PERFORMANCE_REPORT.md`; the speed and memory figures below describe the version before that.
+
 ## Passed
 | Check | Result |
 | --- | --- |

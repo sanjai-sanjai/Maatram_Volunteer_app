@@ -1,0 +1,14 @@
+// Memory of the whole Flutter web app after every visit to the game, per Chrome process. For development only.
+// node tools/visits.mjs <app address> [visits]
+import puppeteer from 'puppeteer-core'; import { execFileSync } from 'node:child_process';
+const [app, n = '12'] = process.argv.slice(2), sleep = (m) => new Promise((r) => setTimeout(r, m));
+const b = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', protocolTimeout: 600000, args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'] }), g = await b.newPage(); await g.setViewport({ width: 1180, height: 590 });
+const all = () => { const rows = JSON.parse(execFileSync('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Select-Object ProcessId,ParentProcessId,PrivatePageCount,CommandLine | ConvertTo-Json -Compress"], { maxBuffer: 1e8 }).toString()); const mine = new Set([b.process().pid]); for (let i = 0; i < 4; i++) for (const r of rows) if (mine.has(r.ParentProcessId)) mine.add(r.ProcessId); const o = {}; for (const r of rows) if (mine.has(r.ProcessId)) { const t = /--type=([\w-]+)/.exec(r.CommandLine ?? '')?.[1] ?? 'browser'; o[t] = (o[t] ?? 0) + r.PrivatePageCount / 1048576; } return o; };
+const game = () => g.frames().find((x) => /assets\/game\/index\.html/.test(x.url())), ready = async () => { for (let i = 0; i < 600; i++) { await sleep(200); const f = game(); if (!f) continue; const st = await f.evaluate(() => (document.querySelector('.menu [data-go]') && !document.querySelector('.load') ? 'menu' : document.querySelector('.load .btn.gold')?.textContent ?? '')).catch(() => ''); if (st === 'menu') return f; if (/Download/.test(st)) await f.click('.load .btn.gold').catch(() => {}); } throw new Error('the game did not open'); };
+const cdp = await g.createCDPSession(); await g.goto(app + 'adventures/school_visit');
+for (let i = 1; i <= +n; i++) {
+  const f = await ready(); await sleep(2500); await f.evaluate(() => { window.game.exit(); }).catch(() => {}); for (let k = 0; k < 60 && game(); k++) await sleep(150); await sleep(3000); for (let k = 0; k < 3; k++) { await cdp.send('HeapProfiler.collectGarbage'); await sleep(1500); }
+  const m = all(), h = await cdp.send('Runtime.getHeapUsage'), d = await cdp.send('Memory.getDOMCounters'); console.log(`visit ${i}: total ${Math.round(Object.values(m).reduce((a, v) => a + v, 0))} MB`, Object.entries(m).map(([k, v]) => k + ' ' + Math.round(v)).join(', '), '| script', Math.round(h.usedSize / 1048576), 'MB, documents', d.documents, 'nodes', d.nodes, 'listeners', d.jsEventListeners, 'frames', g.frames().length);
+  if (i < +n) await g.evaluate(() => { history.pushState(null, '', '/adventures/school_visit'); dispatchEvent(new PopStateEvent('popstate')); });
+}
+await b.close();
