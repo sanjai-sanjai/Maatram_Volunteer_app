@@ -1,4 +1,5 @@
-import { AssetContainer, Matrix, Mesh, PBRMaterial, Quaternion, Scene, TransformNode, Vector3, Color3, type AbstractMesh } from './babylon';
+import { AssetContainer, Matrix, Mesh, PBRMaterial, Quaternion, Scene, TransformNode, Vector3, Color3, type AbstractMesh, type Plane } from './babylon';
+import type { MorphTargetManager } from '@babylonjs/core/Morph/morphTargetManager';
 import type { Campus } from './campus';
 
 interface Clip { at: number; n: number; sec: number; hip: number; speed?: number }
@@ -21,6 +22,22 @@ const qa = new Quaternion(), qb = new Quaternion(), qr = new Quaternion(), tr = 
 // Blender's Z-up world to glTF's Y-up world, applied to the root joint only.
 const UP = new Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** How often someone outside the picture is still refreshed, so they are right when the camera turns to them. */
+const AWAY = .12;
+
+/** Own face movements for one person, with the face shapes themselves shared on the graphics card by everyone of the same kind. */
+function face(src: MorphTargetManager) {
+  const a = src as unknown as Record<string, any>, n = src.numTargets;
+  if (src.isUsingTextureForTargets && !a._targetStoreTexture) src.synchronize();
+  const copy = src.clone(), b = copy as unknown as Record<string, any>;
+  // One shader for every expression: without this each new mix of movements compiles another one in the middle of the game.
+  copy.numMaxInfluencers = n;
+  if (a._targetStoreTexture) {
+    for (const k of ['_targetStoreTexture', '_textureVertexStride', '_textureWidth', '_textureHeight', '_vertexCount', '_supportsPositions', '_supportsNormals', '_supportsTangents', '_supportsUVs', '_supportsUV2s', '_supportsColors']) b[k] = a[k];
+    b._mustSynchronize = false;
+  }
+  return copy;
+}
 export const turn = (a: number, b: number, t: number) => a + wrap(b - a) * Math.min(1, t);
 
 interface Track { clip: Clip; t: number; speed: number; loop: boolean; w: number; len: number; done?: () => void }
@@ -77,6 +94,8 @@ export class Person {
   private headBone: number;
   private low: boolean[];
   private variant = Math.random();
+  private seen = true;
+  private faces: MorphTargetManager[] = [];
 
   constructor(readonly kind: string, box: AssetContainer, private motion: Motion, scene: Scene, private campus: Campus | null) {
     this.sex = /^(player_f|member2|member3|teacher|girl)/.test(kind) ? 'f' : 'm';
@@ -112,9 +131,9 @@ export class Person {
       m.receiveShadows = false;
       const mgr = m.morphTargetManager;
       if (mgr) {
-        m.morphTargetManager = mgr.clone();
-        for (let i = 0; i < m.morphTargetManager.numTargets; i++) {
-          const t = m.morphTargetManager.getTarget(i);
+        this.faces.push((m.morphTargetManager = face(mgr)));
+        for (let i = 0; i < m.morphTargetManager!.numTargets; i++) {
+          const t = m.morphTargetManager!.getTarget(i);
           (this.morphs[t.name] ??= []).push(t);
         }
       }
@@ -200,7 +219,15 @@ export class Person {
     return Vector3.TransformCoordinatesToRef(out, this.root.computeWorldMatrix(true), out), out;
   }
 
-  update(dt: number, eye: Vector3) {
+  /** Is any part of this person in the picture? Roomy enough for raised arms and a turning camera. */
+  private inView(planes: Plane[]) {
+    const p = this.root.position, y = p.y + .95;
+    for (const { normal: n, d } of planes) if (n.x * p.x + n.y * y + n.z * p.z + d < -1.45) return false;
+    return true;
+  }
+
+  /** [near]: people closer than this are always refreshed, because their shadow can be in the picture. */
+  update(dt: number, eye: Vector3, planes?: Plane[], near = 2.5) {
     if (!this.visible) return;
     if (this.wantYaw !== null) {
       this.yaw = turn(this.yaw, this.wantYaw, dt * 6);
@@ -209,22 +236,32 @@ export class Person {
     this.root.rotation.y = this.yaw;
     const d = Vector3.Distance(eye, this.position);
     // Far people are refreshed less often.
-    const every = d > 30 ? 4 : d > 16 ? 2 : 1;
-    this.skip += dt;
-    if (++this.tick % every) return;
+    const every = d > 30 ? 4 : d > 16 ? 2 : 1, seen = !planes || d < near || this.inView(planes), back = seen && !this.seen;
+    this.skip += dt; this.seen = seen; this.tick++;
+    if (!back && (seen ? this.tick % every : this.skip < AWAY)) return; // coming into the picture: right at once
     this.pose(this.skip, d);
     this.skip = 0;
-    if (this.campus && d < 45) this.relight(Math.min(1, dt * every * 5));
+    if (this.campus && d < 45) this.relight(seen && !back ? Math.min(1, dt * every * 5) : 1);
   }
   private tick = Math.floor(Math.random() * 4);
 
+  private calm = -1;
+  /** After a change of light or picture quality the materials are looked at again. */
+  thaw() { if (this.calm >= 45) for (const m of this.pbr) m.checkReadyOnlyOnce = false; this.calm = 0; }
   private relight(k: number) {
     const [s, a] = this.campus!.probe(this.position.x, this.position.z);
-    this.light[0] += (s - this.light[0]) * k;
-    this.light[1] += (a - this.light[1]) * k;
-    for (const m of this.pbr) {
-      m.directIntensity = this.light[0];
-      m.environmentIntensity = 0.95 + 0.9 * this.light[1];
+    const was0 = this.light[0], was1 = this.light[1];
+    this.light[0] = Math.abs(s - was0) < .002 ? s : was0 + (s - was0) * k;
+    this.light[1] = Math.abs(a - was1) < .002 ? a : was1 + (a - was1) * k;
+    if (was0 === this.light[0] && was1 === this.light[1] && this.calm >= 0) {
+      if (++this.calm === 45) for (const m of this.pbr) m.checkReadyOnlyOnce = true; // nothing about these materials changes: no more checks in every frame
+      return;
+    }
+    this.thaw();
+    // The public setters make the engine check every material of the school again; only these two numbers change.
+    for (const m of this.pbr as unknown as { _directIntensity: number; _environmentIntensity: number }[]) {
+      m._directIntensity = this.light[0];
+      m._environmentIntensity = 0.95 + 0.9 * this.light[1];
     }
   }
 
@@ -237,7 +274,7 @@ export class Person {
       const o = b * 4;
       const x = data[s0 + o] * (1 - k) + data[s1 + o] * k, y = data[s0 + o + 1] * (1 - k) + data[s1 + o + 1] * k;
       const z = data[s0 + o + 2] * (1 - k) + data[s1 + o + 2] * k, v = data[s0 + o + 3] * (1 - k) + data[s1 + o + 3] * k;
-      const n = 1 / Math.hypot(x, y, z, v);
+      const n = 1 / Math.sqrt(x * x + y * y + z * z + v * v);
       const dot = w < 1 ? out[o] * x + out[o + 1] * y + out[o + 2] * z + out[o + 3] * v : 1;
       const sg = (dot < 0 ? -w : w) * n, r = 1 - w;
       out[o] = out[o] * r + x * sg; out[o + 1] = out[o + 1] * r + y * sg; out[o + 2] = out[o + 2] * r + z * sg; out[o + 3] = out[o + 3] * r + v * sg;
@@ -278,7 +315,7 @@ export class Person {
     for (let i = 0; i < this.parent.length; i++) {
       const b = this.map[i], p = this.parent[i];
       qa.set(c[b * 4], c[b * 4 + 1], c[b * 4 + 2], c[b * 4 + 3]);
-      const l = 1 / Math.hypot(qa.x, qa.y, qa.z, qa.w);
+      const l = 1 / Math.sqrt(qa.x * qa.x + qa.y * qa.y + qa.z * qa.z + qa.w * qa.w);
       qa.scaleInPlace(l);
       if (p < 0) {
         UP.multiplyToRef(qa, qb);
@@ -297,10 +334,13 @@ export class Person {
     }
     for (let i = 0; i < this.parent.length; i++) this.inv[i].multiplyToArray(this.glob[i], this.mats, i * 16);
     for (const t of this.textures) t.update(this.mats);
-    if (dist < 14) this.faceUpdate(dt);
+    if (dist < 14 && this.seen) this.faceUpdate(dt);
   }
 
-  private set(n: string, v: number, k: number) { for (const t of this.morphs[n] ?? []) t.influence += (v - t.influence) * k; }
+  private set(n: string, v: number, k: number) {
+    const l = this.morphs[n]; if (!l) return;
+    for (const t of l) { const w = t.influence, d = v - w; if (d) t.influence = d < .002 && d > -.002 ? v : w + d * k; } // settles for good, so a still face costs nothing
+  }
   private vis = 0;
   private faceUpdate(dt: number) {
     const k = Math.min(1, dt * 16), m = this.mouth;
@@ -322,6 +362,6 @@ export class Person {
     this.set('frown', this.face === 'think' ? 0.35 : 0, e);
   }
 
-  tint(c: Color3) { for (const m of this.pbr) m.emissiveColor = c; }
-  dispose() { for (const m of this.meshes) m.dispose(false, false); for (const p of this.pbr) p.dispose(false, false); this.root.dispose(); }
+  tint(c: Color3) { this.thaw(); for (const m of this.pbr) m.emissiveColor = c; }
+  dispose() { for (const f of this.faces) { (f as unknown as { _targetStoreTexture: unknown })._targetStoreTexture = null; f.dispose(); } /* the shapes stay for the others */ for (const m of this.meshes) m.dispose(false, false); for (const p of this.pbr) p.dispose(false, false); this.root.dispose(); }
 }

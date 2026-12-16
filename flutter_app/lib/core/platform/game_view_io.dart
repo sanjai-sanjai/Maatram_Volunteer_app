@@ -63,7 +63,14 @@ class GameServer {
             _types[path.split('.').last.toLowerCase()] ??
                 'application/octet-stream',
           )
-          ..set(HttpHeaders.cacheControlHeader, 'no-cache')
+          // Names in assets/ change with their content, so the WebView may keep
+          // those files and what it has already prepared from them.
+          ..set(
+            HttpHeaders.cacheControlHeader,
+            path.startsWith('assets/')
+                ? 'public, max-age=31536000, immutable'
+                : 'no-cache',
+          )
           ..contentLength = b.lengthInBytes;
         r.add(b.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes));
       }
@@ -176,7 +183,13 @@ class _GameViewState extends State<GameView> {
       await web.loadRequest(
         Uri.parse(
           '${home}index.html',
-        ).replace(queryParameters: {'game': widget.game, 'local': '1'}),
+        ).replace(
+          queryParameters: {
+            'game': widget.game,
+            'local': '1',
+            if (gamePerf) 'perf': '1',
+          },
+        ),
       );
       if (mounted) setState(() => _web = web);
     } catch (e) {

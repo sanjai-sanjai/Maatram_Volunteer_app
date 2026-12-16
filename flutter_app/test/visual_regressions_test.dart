@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 // Guards for visual bugs found while comparing against the original app.
@@ -10,6 +11,9 @@ import 'package:maatram_volunteer_quest/core/services/sound_service.dart';
 import 'package:maatram_volunteer_quest/features/admin/admin_ui.dart';
 import 'package:maatram_volunteer_quest/features/chat/physical_verification_flow.dart';
 import 'package:maatram_volunteer_quest/features/dashboard/dashboard_entrance.dart';
+import 'package:maatram_volunteer_quest/features/dashboard/sangamam_card.dart';
+import 'package:maatram_volunteer_quest/features/onboarding/splash_screen.dart';
+import 'package:maatram_volunteer_quest/features/onboarding/welcome_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -44,6 +48,77 @@ void main() {
     );
     expect(t.getSize(fill).height, 8);
     expect(t.getSize(fill).width, closeTo(168, 1));
+  });
+
+  testWidgets(
+    'the 4:5 Sangamam poster sits left, with details and button beside it',
+    (t) async {
+      t.view.physicalSize = const Size(412 * 3, 915 * 3);
+      t.view.devicePixelRatio = 3;
+      addTearDown(t.view.reset);
+      final event = sangamamEvent(MockData.I.opportunities);
+      expect(event, isNotNull);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(child: SangamamCard(event: event)),
+          ),
+        ),
+      );
+      expect(find.text('Sangamam 2027 Volunteering'), findsOneWidget);
+      final art = t.getRect(find.byType(SangamamPortrait));
+      final title = t.getRect(find.text('Sangamam 2027 Volunteering'));
+      final button = t.getRect(
+        find.ancestor(
+          of: find.text('Contribute'),
+          matching: find.byType(InkWell),
+        ),
+      );
+      expect(art.width / art.height, closeTo(4 / 5, .001));
+      expect(art.right, lessThan(title.left));
+      expect(art.right, lessThan(button.left));
+      expect(title.top, closeTo(art.top, 2));
+      expect(button.bottom, closeTo(art.bottom, 2));
+      // The bar's grey track runs the full width behind the yellow fill.
+      final track = find.byWidgetPredicate(
+        (w) =>
+            w is DecoratedBox &&
+            (w.decoration as BoxDecoration).color == const Color(0xFFEDE8DC),
+      );
+      expect(t.getSize(track).width, closeTo(button.width, 1));
+    },
+  );
+
+  testWidgets('Sangamam without a published event shows no made-up numbers', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(child: SangamamCard(event: null)),
+        ),
+      ),
+    );
+    expect(find.text('Dates to be announced'), findsOneWidget);
+    expect(find.textContaining('Joined'), findsNothing);
+  });
+
+  testWidgets('the splash waits for the account and data before it leaves', (
+    t,
+  ) async {
+    final loaded = Completer<void>();
+    SplashScreen.ready = loaded.future;
+    addTearDown(() => SplashScreen.ready = Future.value());
+    await open(t, '/');
+    await t.pump(const Duration(seconds: 11));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(SplashScreen), findsOneWidget);
+    loaded.complete();
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 400));
+    }
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    await close(t);
   });
 
   testWidgets('popup Cancel buttons are not squashed', (t) async {

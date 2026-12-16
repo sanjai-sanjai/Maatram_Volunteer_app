@@ -50,6 +50,7 @@ export class Player {
       w.yaw = turn(w.yaw, a, dt * (d > 2 ? 9 : 8));
     }
     const steps = Math.min(4, Math.max(1, Math.ceil(dt / .0168))), h = Math.min(dt, .066) / steps;
+    const others = this.others();
     for (let i = 0; i < steps; i++) {
       const s = this.body.checkSupport(h, DOWN), on = s.supportedState === CharacterSupportedState.SUPPORTED;
       const fx = Math.sin(w.yaw) * this.speed, fz = Math.cos(w.yaw) * this.speed;
@@ -61,7 +62,7 @@ export class Player {
         this.air = 0;
       } else { this.vel.x = fx; this.vel.z = fz; this.vel.y = Math.max(-14, this.vel.y + G.y * h); this.air += h; }
       this.slip.setAll(0);
-      for (const o of this.others()) {
+      for (const o of others) {
         if (!o.visible) continue;
         const dx = this.body.getPosition().x - o.position.x, dz = this.body.getPosition().z - o.position.z, d = Math.hypot(dx, dz);
         if (d < .58 && d > .01 && Math.abs(o.position.y - w.position.y) < 1) { const k = ((.58 - d) / .58) * 3.2; this.slip.x += (dx / d) * k; this.slip.z += (dz / d) * k; }

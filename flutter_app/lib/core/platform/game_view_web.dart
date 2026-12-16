@@ -69,7 +69,8 @@ class _GameViewState extends State<GameView> {
         ..allow = 'autoplay; fullscreen'
         ..src =
             '${ui_web.assetManager.getAssetUrl('assets/game/index.html')}'
-            '?game=${Uri.encodeQueryComponent(widget.game)}';
+            '?game=${Uri.encodeQueryComponent(widget.game)}'
+            '${gamePerf ? '&perf=1' : ''}';
       f.style
         ..border = '0'
         ..width = '100%'

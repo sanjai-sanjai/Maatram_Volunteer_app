@@ -23,6 +23,9 @@ const routes = [
   '/opportunities',
   '/opportunities/palm-seeds',
   '/opportunities/palm-seeds/guide',
+  '/opportunities/sangamam-2027',
+  '/opportunities/sangamam-2027/guide',
+  '/community/sangamam-2027',
   '/community', //
   '/community/sangamam',
   '/community/sangamam/chat',

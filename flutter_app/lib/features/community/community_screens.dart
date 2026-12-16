@@ -11,6 +11,7 @@ import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
 import '../../shared/widgets/additional_shared.dart';
 import '../../core/backend/auth_store.dart' show accountError;
+import '../dashboard/sangamam_card.dart';
 import '../opportunities/opportunity_screens.dart';
 
 /// Port of `community-screens.tsx`.
@@ -43,6 +44,10 @@ Json getCommunity(String id) {
   }
   return all.first;
 }
+
+/// The older sample events share one text; real events and Sangamam bring
+/// their own.
+bool _ownText(Json op) => Live.on || op['guide'] != null;
 
 /// Runs `state.resetAttendance()` once after the first frame (React `useEffect([], …)`).
 mixin _ResetAttendanceOnMount<T extends StatefulWidget> on State<T> {
@@ -418,7 +423,9 @@ class _CommunityScreenState extends State<CommunityScreen>
     final op = getOpportunity(eventId);
     final starts = DateTime.tryParse('${op['startsAt']}')?.toLocal();
     final (month, day, weekday) = starts == null
-        ? ('NOV', '02', 'SAT')
+        ? _ownText(op) && !Live.on
+              ? ('COMING', '${op['date']}', 'SOON')
+              : ('NOV', '02', 'SAT')
         : (
             const [
               'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', //
@@ -686,7 +693,7 @@ class _CommunityScreenState extends State<CommunityScreen>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            Live.on
+                            _ownText(op)
                                 ? op['name'] as String
                                 : c['id'] == 'palm-plantation'
                                 ? 'Palm Seeds Plantation'
@@ -704,19 +711,23 @@ class _CommunityScreenState extends State<CommunityScreen>
                           const SizedBox(height: 5),
                           _iconLine(
                             'MapPin',
-                            Live.on ? op['location'] as String : 'Chennai',
+                            _ownText(op) ? op['location'] as String : 'Chennai',
                           ),
                           const SizedBox(height: 5),
                           _iconLine(
                             'CalendarDays',
-                            Live.on
+                            _ownText(op)
                                 ? op['time'] as String
                                 : '9:00 AM – 12:00 PM',
                           ),
                         ],
                       ),
                     ),
-                    const Lucide('Sprout', size: 50, color: MqColors.gold),
+                    Lucide(
+                      isSangamamPoster(c['photo']) ? 'GraduationCap' : 'Sprout',
+                      size: 50,
+                      color: MqColors.gold,
+                    ),
                   ],
                 ),
               ),
@@ -729,13 +740,13 @@ class _CommunityScreenState extends State<CommunityScreen>
               return _infoSection(
                 icon: 'Target',
                 title: 'Event Overview',
-                text: Live.on
+                text: _ownText(op)
                     ? op['description'] as String
                     : 'A plantation drive to increase green cover by planting native palm seeds, with student volunteers, awareness activities, and care planning.',
                 trailing: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: EventPhoto(
-                    Live.on ? c['photo'] as String : 'planting',
+                    _ownText(op) ? c['photo'] as String : 'planting',
                     width: box.maxWidth * 0.28,
                     height: 58,
                     fit: BoxFit.cover,
@@ -803,7 +814,7 @@ class _CommunityScreenState extends State<CommunityScreen>
             sub: 'Essential checklist for the event day',
             body: _grid(tight, [
               for (final t
-                  in Live.on
+                  in _ownText(op)
                       ? (guideOf(op)[2]['text'] as String).split('\n')
                       : const [
                           'Water bottle (Reusable)',
@@ -1240,17 +1251,21 @@ class _CommunityScreenState extends State<CommunityScreen>
   Widget _aboutCommunity(Json op) => _infoSection(
     icon: 'Users',
     title: 'About This Community',
-    text: Live.on
+    text: _ownText(op)
         ? guideOf(op).first['text'] as String
         : 'A Maatram initiative focused on increasing green cover through palm plantation drives, awareness, and long-term care.',
-    trailing: const Lucide('Sprout', size: 35, color: MqColors.gold),
+    trailing: Lucide(
+      isSangamamPoster(op['photo']) ? 'GraduationCap' : 'Sprout',
+      size: 35,
+      color: MqColors.gold,
+    ),
   );
 
   Widget _additionalInfo(int members, Json op) {
     final items = [
-      ('MapPin', 'Venue', Live.on ? op['location'] as String : 'Chennai'),
+      ('MapPin', 'Venue', _ownText(op) ? op['location'] as String : 'Chennai'),
       ('Users', 'Volunteers', '$members Members'),
-      if (Live.on)
+      if (_ownText(op))
         ('CalendarDays', 'Date', op['date'] as String)
       else
         ('Sprout', 'Impact Goal', '100+ Palm Seeds'),

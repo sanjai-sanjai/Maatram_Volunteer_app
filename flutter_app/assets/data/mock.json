@@ -136,6 +136,17 @@
  },
  "mockOpportunities": [
   {
+   "id": "sangamam-2027",
+   "name": "Sangamam 2027 Volunteering",
+   "location": "Venue to be announced",
+   "date": "2027",
+   "time": "Full day",
+   "joined": 126,
+   "capacity": 300,
+   "image": "/assets/dashboard/sangamam-2027.jpg",
+   "description": "Be part of the team behind Sangamam 2027, the conference of Maatram Foundation. Welcome guests, guide students and help every session run smoothly."
+  },
+  {
    "id": "palm-seeds",
    "name": "Palm Seeds Plantation",
    "location": "Chennai",
@@ -193,6 +204,42 @@
  ],
  "regDraft": {},
  "additionalOpportunities": [
+  {
+   "id": "sangamam-2027",
+   "name": "Sangamam 2027 Volunteering",
+   "category": "Conference",
+   "location": "Venue to be announced",
+   "date": "2027",
+   "time": "Full day",
+   "joined": 126,
+   "capacity": 300,
+   "photo": "/assets/dashboard/sangamam-2027.jpg",
+   "trending": true,
+   "description": "Be part of the team behind Sangamam 2027, the conference of Maatram Foundation. Welcome guests, guide students and help every session run smoothly.",
+   "guide": {
+    "purpose": "To bring students, alumni, mentors and well-wishers of Maatram Foundation together to learn through education.",
+    "responsibilities": "Welcome and register the guests.\nGuide students to their sessions and seats.\nHelp on stage, at the food counters and at the exhibits.\nKeep the venue clean and safe.",
+    "preparation": "Wear your Maatram T-shirt and ID card.\nCarry a reusable water bottle.\nAttend the volunteer briefing before the event.",
+    "schedule": [
+     {
+      "time": "Before the event",
+      "label": "Volunteer briefing"
+     },
+     {
+      "time": "Morning",
+      "label": "Reporting & Registration"
+     },
+     {
+      "time": "Evening",
+      "label": "Wrap-up"
+     }
+    ],
+    "contactName": "Maatram Foundation",
+    "contactRole": "Event Coordinator",
+    "phone": "",
+    "email": ""
+   }
+  },
   {
    "id": "palm-seeds",
    "name": "Palm Seeds Plantation",
@@ -356,6 +403,15 @@
    "active": "Last active 3 days ago",
    "photo": "school",
    "eventId": "campus-cleanup"
+  },
+  {
+   "id": "sangamam-2027",
+   "name": "Sangamam 2027 Team",
+   "category": "Conference",
+   "members": 126,
+   "active": "Active Today",
+   "photo": "/assets/dashboard/sangamam-2027.jpg",
+   "eventId": "sangamam-2027"
   }
  ],
  "eventGuide": [

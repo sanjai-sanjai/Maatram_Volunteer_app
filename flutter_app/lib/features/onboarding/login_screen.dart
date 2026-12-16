@@ -541,6 +541,7 @@ class _LoginScreenState extends State<LoginScreen>
             }),
           ),
         ],
+        const SavedLogin(),
         TextLink(
           'Have an account? Sign in with email',
           onTap: () => navTo(context, '/sign-in'),

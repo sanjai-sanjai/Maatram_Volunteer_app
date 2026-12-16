@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import '../backend/auth_store.dart';
+
 /// React `navigate({ to })` pushes onto browser history; mirror that so the
 /// Android back button behaves like the browser back button.
 void navTo(BuildContext context, String path) => context.push(path);
@@ -23,6 +25,6 @@ void navBack(BuildContext context, [String? to]) {
   } else if (context.canPop()) {
     context.pop();
   } else {
-    context.go('/welcome');
+    context.go(AuthStore.I.signedIn ? AuthStore.I.home : '/welcome');
   }
 }

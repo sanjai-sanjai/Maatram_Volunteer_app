@@ -1,4 +1,4 @@
-import { LoadAssetContainerAsync, Matrix, Vector3, type AssetContainer } from './babylon';
+import { LoadAssetContainerAsync, Matrix, Vector3, type AssetContainer, type Plane } from './babylon';
 import type { Bridge, Profile } from './bridge';
 import { at, Campus, type CampusData } from './campus';
 import { Input } from './input';
@@ -64,14 +64,15 @@ export abstract class Game {
     const s = this.stage; await s.init();
     this.campus = new Campus(s.scene, this.pack.json<CampusData>('world/campus.json'), this.pack);
     await this.campus.load((id, g, w, h) => this.paint(id, g, w, h)); progress(.6);
-    s.light(this.campus); this.nav = new Nav(this.campus.data); this.motion = new Motion(this.pack.bytes('people/motion.bin'));
+    s.light(this.campus); this.nav = new Nav(this.campus.data); this.motion = new Motion(this.pack.bytes('people/motion.bin')); this.pack.drop('people/motion.bin');
     this.chase = new Chase(s.cam, s.scene); this.mapView = new MapView(this.campus.data, this.labels);
-    s.engine.onContextLostObservable.add(() => { this.pause(true, true); const m = sheet('The picture stopped', `<p>Your device took back its graphics memory. Your progress is saved.</p><div class="stack" style="margin-top:16px"><button class="btn gold" data-r>Load again</button></div>`, () => location.reload()); q('[data-r]', m.el).onclick = () => location.reload(); });
+    s.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.pause(true, true); const m = sheet('The picture stopped', `<p>Your device took back its graphics memory. Your progress is saved.</p><div class="stack" style="margin-top:16px"><button class="btn gold" data-r>Load again</button></div>`, () => location.reload()); q('[data-r]', m.el).onclick = () => location.reload(); });
     addEventListener('resize', this.resize);
     document.addEventListener('visibilitychange', this.hide);
   }
   abstract paint(id: string, g: CanvasRenderingContext2D, w: number, h: number): void;
-  private resize = () => { this.stage.resize(); this.brandBox = null; };
+  private resize = () => { this.stage.resize(); this.brandBox = null; this.win = null; };
+  private win: [number, number] | null = null;
   private hide = () => { if (document.hidden) this.sleep(); else this.wake(); };
   private asleep = false;
   /** Another app, a phone call or a locked screen. */
@@ -80,7 +81,7 @@ export abstract class Game {
   wake() { if (!this.asleep) { this.sound.pause(this.paused || this.held); return; } this.asleep = false; this.pause(false); this.woke(); }
   protected woke() {}
 
-  box(kind: string) { let b = this.boxes.get(kind); if (!b) this.boxes.set(kind, (b = LoadAssetContainerAsync(this.pack.url(`people/${kind}.glb`), this.stage.scene, { pluginExtension: '.glb' }))); return b; }
+  box(kind: string) { let b = this.boxes.get(kind); if (!b) this.boxes.set(kind, (b = LoadAssetContainerAsync(this.pack.url(`people/${kind}.glb`), this.stage.scene, { pluginExtension: '.glb' }).then((c) => { this.pack.drop(`people/${kind}.glb`); return c; }))); return b; }
   async spawn(kind: string, x: number, y: number, yaw = 0, key?: string) {
     const p = new Person(kind, await this.box(kind), this.motion, this.stage.scene, this.campus);
     p.position.copyFrom(at(x, y, this.nav.height(x, y))); p.yaw = yaw; p.root.rotation.y = yaw; this.people.add(p); if (key) this.cast[key] = p; return p;
@@ -96,8 +97,22 @@ export abstract class Game {
   until(f: () => boolean) { return new Promise<void>((ok) => this.checks.push({ f, ok })); }
   async fade(on: boolean, sec = .7) { this.fadeEl.style.transitionDuration = sec + 's'; this.fadeEl.classList.toggle('on', on); await this.wait(sec + .05); }
 
-  start() { let last = performance.now(); this.stage.engine.runRenderLoop(() => { const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now; this.tick(dt); }); }
+  /** Steps follow the screen's own clock, which is steadier than the moment the script happens to run. */
+  start() {
+    const clock = () => (document.timeline?.currentTime as number | null) ?? performance.now(), touch = matchMedia('(pointer:coarse)').matches; let last = clock();
+    this.stage.engine.runRenderLoop(() => {
+      const now = clock(); if (touch && now - last < 10) return; // 120 Hz phones: an even 60 pictures a second keeps them cool, and so fast
+      const dt = Math.min(.1, (now - last) / 1000); last = now; this.tick(dt);
+    });
+  }
+  /** Prepares every shader and draws everything once while the loading screen is still up, so nothing stutters when it is first seen. */
+  protected async warm() {
+    const s = this.stage.scene; await Promise.race([s.whenReadyAsync(), new Promise((ok) => setTimeout(ok, 15000))]);
+    const off = s.meshes.filter((m) => m.isEnabled() && !m.alwaysSelectAsActiveMesh); for (const m of off) m.alwaysSelectAsActiveMesh = true;
+    s.render(); for (const m of off) m.alwaysSelectAsActiveMesh = false;
+  }
 
+  private view?: Plane[];
   private tick(real: number) {
     const dt = this.paused ? 0 : real, s = this.stage;
     if (!this.paused) {
@@ -111,10 +126,11 @@ export abstract class Game {
       if (this.player) { if (!this.freeze && !this.walks.has(this.player.who)) v = this.player.update(dt, this.input, this.chase.yaw); if (!this.cinema) this.leaveTrail(); if (this.following) this.follow(dt); this.steps(dt, v); }
       this.onFrame?.(dt);
       const eye = s.cam.position;
-      for (const p of this.people) p.update(dt, eye);
+      const near = s.shadow ? 9 : 2.5; for (const p of this.people) p.update(dt, eye, this.view, near);
       if (this.player && !(this.freeze && this.chase.free)) this.chase.update(dt, this.player.who, this.input, v);
       this.hideBlockers();
-      this.campus.update(dt, eye, s.shadow);
+      this.view = s.frustum();
+      this.campus.update(dt, eye, s.shadow, this.view);
       if (s.shadow) { // a full class would be drawn twice: only the people close by throw a moving shadow
         const c = this.focus(), [far, most] = s.quality === 'medium' ? [7, 8] : [12, 14];
         s.castFrom(c, [...this.people].map((p) => ({ p, d: Vector3.Distance(p.position, c) })).filter((x) => x.p.visible && x.d < far).sort((x, y) => x.d - y.d).slice(0, most).flatMap((x) => x.p.meshes));
@@ -200,9 +216,10 @@ export abstract class Game {
   private inReach() { const g = this.goal!, p = plan(this.player.who); return Math.hypot(g.x - p[0], g.y - p[1]) < g.r; }
 
   private namePos = [0, 0]; private brandBox: DOMRect | null = null;
+  private edge: boolean | null = null; private markText: [HTMLElement, HTMLElement] | null = null;
   private overlay(dt: number) {
     if (!this.player || !this.hud) return;
-    const me = plan(this.player.who), w = innerWidth, h = innerHeight, cam = this.stage.cam, eng = this.stage.engine;
+    const me = plan(this.player.who), [w, h] = (this.win ??= [innerWidth, innerHeight]), cam = this.stage.cam, eng = this.stage.engine;
     const proj = (v: Vector3) => { const p = Vector3.Project(v, Matrix.IdentityReadOnly, this.stage.scene.getTransformMatrix(), cam.viewport.toGlobal(eng.getRenderWidth(), eng.getRenderHeight())); return [(p.x / eng.getRenderWidth()) * w, (p.y / eng.getRenderHeight()) * h, p.z]; };
     const n = this.hud.name, show = !this.cinema && !this.paused && this.player.who.visible;
     if (n.hidden === show) n.hidden = !show;
@@ -220,8 +237,8 @@ export abstract class Game {
       if (behind) { x = w - x; y = h * .75; } const off = behind || x < 40 || x > w - 40 || y < 40 || y > h - 60; x = Math.max(44, Math.min(w - 44, x)); y = Math.max(h * .3, Math.min(h * .72, y));
       if (show) { const [nx, ny] = this.namePos; if (Math.abs(x - nx) < 80 && y > ny - 78 && y < ny + 50) y = Math.max(h * .12, ny - 78); }
       { const r = this.brandBox ??= this.hud.root.querySelector('.brand')!.getBoundingClientRect(); if (r.width && y < r.bottom + 48 && x < r.right + 78) x = r.right + 78; } // never over the title
-      if (m.hidden) m.hidden = false; m.classList.toggle('edge', off); m.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`;
-      const d = length(this.path); q('span', m).textContent = `${Math.max(1, Math.round(d))} m`; const t = q('em', m); if (t.textContent !== (g.title ?? '')) t.textContent = g.title ?? ''; this.hud.far(d);
+      if (m.hidden) m.hidden = false; if (off !== this.edge) { this.edge = off; m.classList.toggle('edge', off); } m.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`;
+      const d = length(this.path); const s = `${Math.max(1, Math.round(d))} m`; const c = (this.markText ??= [q('span', m), q('em', m)]); if (c[0].textContent !== s) c[0].textContent = s; const t = c[1]; if (t.textContent !== (g.title ?? '')) t.textContent = g.title ?? ''; this.hud.far(d);
     } else { if (!this.hud.mark.hidden) this.hud.mark.hidden = true; if (!g) { this.path = []; this.hud.far(null); } }
     this.hudT -= dt;
     if (!this.hud.root.hidden && this.hudT <= 0) { this.hudT = .066; this.mapView.small(this.hud.map, me[0], me[1], this.player.who.yaw, this.path, g ? [g.x, g.y] : null, this.mates.filter((m) => m.visible).map(plan), this.time); }
@@ -295,7 +312,7 @@ export abstract class Game {
 
   /* ---------- settings and pause ---------- */
   applySettings(save = true) {
-    const s = this.settings; this.sound.vol = { ...s.vol }; this.sound.muted = s.muted; this.sound.apply(); if (this.stage.scene) { this.stage.auto = s.auto; if (this.stage.quality !== s.quality || !this.ready) this.stage.set(s.quality, this.campus); this.ready = true; }
+    const s = this.settings; this.sound.vol = { ...s.vol }; this.sound.muted = s.muted; this.sound.apply(); if (this.stage.scene) { this.stage.auto = s.auto; if (this.stage.quality !== s.quality || !this.ready) { this.stage.set(s.quality, this.campus); for (const p of this.people) p.thaw(); } this.ready = true; }
     if (this.chase) { this.chase.sens = s.sens; this.chase.inverted = s.invert; } document.body.classList.toggle('bigtext', s.big); this.hud?.mute(s.muted);
     if (save) { localStorage.setItem('mq.settings', JSON.stringify(s)); this.bridge.send({ type: 'settings', settings: { ...s } as unknown as Record<string, unknown> }); }
   }

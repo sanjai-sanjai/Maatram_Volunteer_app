@@ -58,9 +58,13 @@ Supabase
   supabase/migrations/0005_adventures.sql      tables, row level security, functions
 Game module (this folder)
   src/main.ts                 chooses the game, download, errors
-  src/core/pack.ts            game files: size, checksum, resume, cache
+  src/core/pack.ts            game files: size, checksum, resume, cache; voices and music are read when they are needed
   src/core/bridge.ts          messages to and from the app
   src/core/stage.ts           engine, light, quality levels, automatic resolution
+  src/core/post.ts            High and Ultra: glow and colours in one pass instead of two
+  src/core/join.ts            merges the parts of a person or building that share a material (fewer draw calls)
+  src/core/pictures.ts        unpacks pictures off the main thread, keeps every picture once, frees the files afterwards
+  src/core/perf.ts            measuring overlay, for development only
   src/core/campus.ts          school, places, light maps, doors, signs
   src/core/nav.ts map.ts      ways through the school, mini map
   src/core/people.ts          characters, animation, faces, eyes, lips
@@ -104,5 +108,31 @@ Every step is stored on the device, then sent by `save_adventure`. The database 
 | `URL=<built page> node tools/download.mjs <folder>` | interrupted, resumed, repeated and damaged downloads |
 | `URL=<built page> node tools/voicecheck.mjs <folder>` | dialogue text, subtitles and voices in the built game |
 | `node tools/perf.mjs 844x390` | start time, frame rate, memory for each quality level |
+| `node tools/probe.mjs low SCHOOL_ENTERED 4` | one scene on a 4 times slower processor: frame rate, script and graphics time, what is drawn (`GPU=low`, `PROF=1`) |
 
 They use the installed Chrome (`CHROME=<path>` for another one) and the dev server unless `URL` is set.
+
+## Measuring speed
+
+On a phone (nothing of this is in a release build):
+
+```
+flutter run --profile --dart-define=GAME_PERF=true
+adb logcat | grep MQPERF      # every 10 s: fps, frame times, script and graphics card time, draw calls, memory
+```
+
+In a browser add `&perf=1` to the game's address. On the computer, always with the charger in and nothing else running:
+
+| Command | What it does |
+| --- | --- |
+| `node tools/trial.mjs <old build> <new build> <out.jsonl> 5` then `python tools/summary.py <out.jsonl>` | before and after, taking turns, with averages, 1% low, p50/p95/p99 |
+| `node tools/endure.mjs <build> 45` | long play: speed, memory, pictures, sounds, physics, listeners per minute |
+| `node tools/soak.mjs <build> 1 10` | 100 pauses, ten times in and out |
+| `node tools/views.mjs <build> <folder> low,medium,high` then `python tools/compare.py <old folder> <new folder>` | the same 28 pictures from two versions, compared point by point |
+| `node tools/motion.mjs film\|rates\|walls <build>` | the same in motion; movement at 24 to 120 fps; 150 runs into walls |
+| `node tools/passes.mjs <build> high` | graphics card time of every drawing pass |
+| `node tools/ready.mjs <build>` | every voice, person and picture there when it is needed, also offline |
+| `node tools/switch.mjs <build> <folder>` | changing the quality during play |
+| `node tools/appcheck.mjs <app address> <folder> 10` | the game inside the Flutter web app |
+
+`<build>` is a folder like `flutter_app/assets/game`. What was changed for speed and what it brought: `docs/PERFORMANCE_REPORT.md`.

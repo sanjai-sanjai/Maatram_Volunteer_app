@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart';
 
 import '../data/mock_data.dart' show Json;
 
+/// Shows and logs how smoothly the game runs. For development only:
+/// `flutter run --profile --dart-define=GAME_PERF=true`.
+const gamePerf = !kReleaseMode && bool.fromEnvironment('GAME_PERF');
+
 /// What the app and the game may say to each other.
 class GameChannel {
   /// Set by the view once the game can listen.

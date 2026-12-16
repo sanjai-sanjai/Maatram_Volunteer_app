@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:provider/provider.dart';
 
 import '../../core/assets.dart';
+import '../../core/backend/auth_store.dart';
 import '../../core/routing/nav.dart';
 import '../../core/state/maatram_state.dart';
 import '../../core/theme/tokens.dart';
@@ -25,7 +26,8 @@ class DirectDashboardButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         onTap: () {
           context.read<SessionStore>().directToDashboard();
-          navTo(context, '/dashboard');
+          final auth = AuthStore.I;
+          navTo(context, auth.signedIn ? auth.home : '/dashboard');
         },
         child: const SizedBox(
           width: 32,

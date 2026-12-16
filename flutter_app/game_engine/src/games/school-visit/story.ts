@@ -67,7 +67,7 @@ export class SchoolVisit extends Game {
 
   async menu() {
     const old = this.stored(), can = old && rank(old.state) > 0; this.hiddenAll = false; let alive = true;
-    this.applySettings(false); this.start(); void this.fade(false, 1.2);
+    this.applySettings(false); await this.warm(); this.start(); void this.fade(false, 1.2);
     const cam = this.stage.cam; let t = 0; const orbit = (dt: number) => { if (!alive) return false; t += dt; const k = Math.sin(t * .045); cam.fov = .82; cam.position.copyFrom(at(3.4 + k * 2.6, -11.6 + Math.cos(t * .03) * 1.1, 2.15 + Math.sin(t * .07) * .3)); cam.setTarget(at(-2.6 + k * .9, 8, 2.75)); return true; }; this.frames.add(orbit);
     const m = el(`<section class="menu"><div><small class="k">MAATRAM VOLUNTEER ADVENTURES</small><h1>School Visit</h1><h2>THE JOURNEY OF HOPE</h2><p class="tag">One Visit. One Conversation. A Lifetime of Possibilities.</p><blockquote></blockquote><nav>${can ? `<button class="btn gold" data-go="continue">${icon('play')}Continue Adventure</button><button class="btn line" data-go="new">${icon('replay')}Start again</button>` : `<button class="btn gold" data-go="new">${icon('play')}Start Adventure</button>`}<span class="dur">${icon('clock')}About 20 minutes</span></nav></div></section>`);
     const c = el(`<div class="corner"><button class="round" data-a="sound" aria-label="Sound">${icon(this.settings.muted ? 'mute' : 'sound')}</button><button class="round" data-a="gear" aria-label="Settings">${icon('gear')}</button><button class="round" data-a="close" aria-label="Back to the app">${icon('close')}</button></div>`);

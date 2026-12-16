@@ -22,17 +22,18 @@ import 'route_table.dart';
 /// The live router, used by [AppErrorView] (which renders outside any route).
 GoRouter? activeRouter;
 
-/// Signed-in accounts skip the sign-in pages, and only admins open /admin.
-/// Signed-out visitors still see the sample-data demo. This only decides which
-/// page to show; real data is protected by the database rules.
+/// Only admins open /admin, and account pages need a login. Signed-out visitors
+/// still see the sample-data demo. Every opening of the app goes splash video →
+/// "Continue as" → login, even with a saved login (see [SavedLogin]). This only
+/// decides which page to show; real data is protected by the database rules.
 String? accountRedirect(String path) {
   final auth = AuthStore.I;
   if (!auth.signedIn) {
     return path == '/account' || path == '/admin/signups' ? '/sign-in' : null;
   }
-  const entry = {'/welcome', '/login', '/sign-in', '/verification', '/otp'};
-  if (entry.contains(path) || path.startsWith('/register/basic')) {
-    return auth.home;
+  // Going back to a finished login must not email another code.
+  if ((path == '/verification' || path == '/otp') && auth.scanned == null) {
+    return '/login';
   }
   if (path.startsWith('/admin') && !auth.isAdmin) return '/account';
   return null;

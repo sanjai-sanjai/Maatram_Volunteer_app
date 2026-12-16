@@ -73,14 +73,16 @@ export class Pack {
     await Promise.all(Array.from({ length: 6 }, async () => { for (let f = queue.shift(); f; f = queue.shift()) await one(f); }));
   }
 
-  has(p: string) { return this.data.has(p); }
+  has(p: string) { return this.data.has(p) || this.urls.has(p); }
   bytes(p: string) { const b = this.data.get(p); if (!b) throw new Error('Missing game file ' + p); return b; }
   json<T>(p: string): T { return JSON.parse(new TextDecoder().decode(this.bytes(p))); }
   url(p: string) {
     let u = this.urls.get(p);
-    if (!u) this.urls.set(p, (u = URL.createObjectURL(new Blob([this.bytes(p)], { type: TYPES[p.split('.').pop()!] ?? '' }))));
+    if (!u) { this.urls.set(p, (u = URL.createObjectURL(new Blob([this.bytes(p)], { type: TYPES[p.split('.').pop()!] ?? '' })))); this.data.delete(p); } // one copy is enough
     return u;
   }
+  /** The engine has taken what it needs from this file: gives the memory back. */
+  drop(p: string) { const u = this.urls.get(p); if (u) URL.revokeObjectURL(u); this.urls.delete(p); this.data.delete(p); }
   async clear() { if ('caches' in self) for (const k of await caches.keys()) if (k.startsWith('maatram-')) await caches.delete(k); }
   dispose() { for (const u of this.urls.values()) URL.revokeObjectURL(u); this.urls.clear(); this.data.clear(); }
 }

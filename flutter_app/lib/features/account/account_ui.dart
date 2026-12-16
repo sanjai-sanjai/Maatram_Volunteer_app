@@ -61,6 +61,32 @@ Future<void> logOut(BuildContext context) async {
   if (context.mounted) navReplace(context, '/welcome');
 }
 
+/// On the login pages: goes on with the login saved on this device, so a new
+/// code isn't needed every time the app is opened. Empty without one.
+class SavedLogin extends StatelessWidget {
+  const SavedLogin({super.key, this.admin = false});
+
+  /// Whether this is the admin login page; each page offers its own accounts.
+  final bool admin;
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = AuthStore.I;
+    if (!auth.signedIn || auth.isAdmin != admin) return const SizedBox.shrink();
+    return TextLink(
+      'Already logged in? Continue as ${auth.profile?.name ?? auth.user!.email}',
+      onTap: () => navTo(
+        context,
+        admin
+            ? '/admin'
+            : Live.on
+            ? '/verified'
+            : '/account',
+      ),
+    );
+  }
+}
+
 /// Red inline message under a form.
 class FormError extends StatelessWidget {
   const FormError(this.text, {super.key});

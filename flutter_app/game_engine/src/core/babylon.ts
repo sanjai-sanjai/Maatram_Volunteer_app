@@ -2,6 +2,8 @@
 export { Engine } from '@babylonjs/core/Engines/engine';
 export { Scene } from '@babylonjs/core/scene';
 export { Vector3, Quaternion, Matrix, Vector2, Vector4 } from '@babylonjs/core/Maths/math.vector';
+export { Frustum } from '@babylonjs/core/Maths/math.frustum';
+export type { Plane } from '@babylonjs/core/Maths/math.plane';
 export { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 export { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 export { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
@@ -47,4 +49,3 @@ export { PhysicsBody } from '@babylonjs/core/Physics/v2/physicsBody';
 export { PhysicsMotionType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 export { PhysicsCharacterController, CharacterSupportedState } from '@babylonjs/core/Physics/v2/characterController';
 export { PhysicsRaycastResult } from '@babylonjs/core/Physics/physicsRaycastResult';
-export { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The background of splash-animation.mp4, so the app opens straight into the video. -->
+    <color name="launch_background">#F8FAFA</color>
+</resources>

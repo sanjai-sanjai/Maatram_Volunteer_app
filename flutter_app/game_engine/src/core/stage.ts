@@ -1,4 +1,4 @@
-import { Color3, Color4, DefaultRenderingPipeline, DirectionalLight, Engine, FreeCamera, HavokPlugin, ImageProcessingConfiguration, Scene, SceneInstrumentation, ShadowGenerator, Vector3, type AbstractMesh } from './babylon';
+import { Color3, Color4, DefaultRenderingPipeline, DirectionalLight, Engine, FreeCamera, HavokPlugin, ImageProcessingConfiguration, Scene, ShadowGenerator, Vector3, Frustum, Matrix, type AbstractMesh, type Plane } from './babylon';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
 import type { Campus } from './campus';
@@ -25,10 +25,9 @@ export class Stage {
   worst = 0;
   private slow = 0;
   private fast = 0;
-  stats!: SceneInstrumentation;
 
   constructor(readonly canvas: HTMLCanvasElement) {
-    this.engine = new Engine(canvas, false, { powerPreference: 'high-performance', preserveDrawingBuffer: false, stencil: false, audioEngine: false, doNotHandleContextLost: false }, false);
+    this.engine = new Engine(canvas, false, { powerPreference: 'high-performance', preserveDrawingBuffer: false, stencil: false, audioEngine: false, alpha: false, doNotHandleContextLost: true }, false); // a lost picture reloads the page (game.ts), so no second copy of every texture is kept in memory
     if (this.engine.webGLVersion < 2) throw new Error('webgl2');
   }
 
@@ -39,7 +38,7 @@ export class Stage {
   }
 
   async init() {
-    const s = (this.scene = new Scene(this.engine));
+    const s = (this.scene = new Scene(this.engine, { useGeometryUniqueIdsMap: true, useMaterialMeshMap: true, useClonedMeshMap: true }));
     s.useRightHandedSystem = true;
     s.clearColor = new Color4(.7, .78, .86, 1);
     s.skipPointerMovePicking = true;
@@ -55,8 +54,6 @@ export class Stage {
     const ip = this.pipe.imageProcessing.imageProcessingConfiguration;
     ip.toneMappingEnabled = true; ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
     ip.exposure = 1.0; ip.contrast = 1.14; ip.vignetteEnabled = true; ip.vignetteWeight = 1.1; ip.vignetteStretch = .4; ip.vignetteColor = new Color4(.05, .03, 0, 0);
-    this.stats = new SceneInstrumentation(s);
-    this.stats.captureFrameTime = true;
   }
 
   light(c: Campus) { this.sun.direction = c.sun.scale(-1); }
@@ -91,13 +88,19 @@ export class Stage {
     this.engine.resize();
   }
 
+  private vp = new Matrix();
+  private planes: Plane[] = Frustum.GetPlanes(Matrix.Identity());
+  /** The edges of the picture for where the camera is right now. */
+  frustum() { this.cam.getViewMatrix().multiplyToRef(this.cam.getProjectionMatrix(), this.vp); Frustum.GetPlanesToRef(this.vp, this.planes); return this.planes; }
+
   castFrom(p: Vector3, meshes: AbstractMesh[]) {
     if (!this.shadow) return;
     // Snap to shadow texels so edges do not swim while walking.
     const k = 26 / 1024 * 8;
     const c = new Vector3(Math.round(p.x / k) * k, p.y, Math.round(p.z / k) * k);
     this.sun.position = c.subtract(this.sun.direction.scale(30));
-    this.shadow.getShadowMap()!.renderList = meshes;
+    const map = this.shadow.getShadowMap()!, old = map.renderList;
+    if (!old || old.length !== meshes.length || old.some((m, i) => m !== meshes[i])) map.renderList = meshes;
   }
 
   /** Lowers the resolution a little when the device cannot keep up, and gives it back later. */

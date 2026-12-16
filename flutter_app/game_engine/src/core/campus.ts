@@ -1,9 +1,12 @@
 import {
   Color3, CreateBox, CreateCylinder, PBRMaterial, CreatePlane, CreateSphere, DynamicTexture, Effect, HDRCubeTexture, LoadAssetContainerAsync, Matrix, Mesh,
   PhysicsBody, PhysicsMotionType, PhysicsShapeBox, PhysicsShapeContainer, Quaternion, Scene, ShaderMaterial, ShadowGenerator, Texture, TransformNode, Vector2, Vector3, Vector4,
-  type BaseTexture,
+  type BaseTexture, type Plane,
 } from './babylon';
 import type { Pack } from './pack';
+
+/** All copies of one object (desk, tree, plant …). Only the ones in the picture are handed to the graphics card. */
+interface Copies { key: string; n: number; limit: number; mtx: Float32Array; pr: Float32Array; ball: Float32Array; on: Uint8Array; shown: number; parts: { mesh: Mesh; mtx: Float32Array; pr: Float32Array }[] }
 
 type Box = [number, number, number, number, number, number];
 export interface CampusData {
@@ -126,7 +129,8 @@ export class Campus {
   fog = new Vector4(.76, .82, .88, 0.0000085);
   private probes: Uint8Array;
   private time = 0;
-  private props: { mesh: Mesh; n: number; key: string }[] = [];
+  private props: Copies[] = [];
+  private moving: ShaderMaterial[] = [];
   hmDoor!: TransformNode;
   hmDoorBody: PhysicsBody | null = null;
   sky!: Mesh;
@@ -164,6 +168,7 @@ export class Campus {
     m.setVector3('sunDir', this.sun);
     m.setVector4('fog', this.fog);
     m.setFloat('castOn', 0);
+    m.checkReadyOnlyOnce = true; // once its shader is ready it stays ready
     this.all.push(m);
     return m;
   }
@@ -174,6 +179,7 @@ export class Campus {
       LoadAssetContainerAsync(this.pack.url('world/world.glb'), s, { pluginExtension: '.glb' }),
       LoadAssetContainerAsync(this.pack.url('world/props.glb'), s, { pluginExtension: '.glb' }),
     ]);
+    this.pack.drop('world/world.glb'); this.pack.drop('world/props.glb');
     this.env = new HDRCubeTexture(this.pack.url('world/sky.hdr'), s, 128, false, true, false, true);
     s.environmentTexture = this.env;
     const tx: Record<string, BaseTexture> = {}, nm: Record<string, BaseTexture> = {}, lm: Record<string, BaseTexture> = {};
@@ -219,6 +225,10 @@ export class Campus {
         const [a, b] = this.probe(x, -y), room = (y > 48.9 && z > .3) || x > 90, far = x < -90;
         pr.set(room ? [0, .1, 1] : [key.startsWith('tree') || key === 'palm' || far ? 1 : a, key.startsWith('tree') || key === 'palm' || far ? .8 : .25 + b * .75, .12], i * 3);
       });
+      const copies: Copies = { key, n: list.length, limit: list.length, mtx, pr, ball: new Float32Array(list.length * 4), on: new Uint8Array(list.length), shown: -1, parts: [] };
+      let top = 0, low = 0, wide = 0; // the object's size around its own origin
+      for (const m of blocks[key] ?? []) { const b = m.getBoundingInfo().boundingBox, lo = b.minimum, hi = b.maximum; top = Math.max(top, hi.y); low = Math.min(low, lo.y); wide = Math.max(wide, Math.hypot(Math.max(-lo.x, hi.x), Math.max(-lo.z, hi.z))); }
+      list.forEach(([x, y, z, , k], i) => { const c = at(x, y, z); copies.ball.set([c.x, c.y + ((top + low) / 2) * k, c.z, Math.hypot(wide, (top - low) / 2) * k + .5], i * 4); }); // half a metre for wind and a turning camera
       for (const m of blocks[key] ?? []) {
         const src = m.material as any, leaf = /leaf|frond|leaves/.test(src?.name ?? '');
         const mat = this.shader(`${key}.${src?.name}`, 'prop', ['look', 'tint', 'time'], ['map'], ['position', 'normal', 'uv', 'world0', 'world1', 'world2', 'world3', 'probe']);
@@ -234,12 +244,15 @@ export class Campus {
         m.position.setAll(0); m.rotationQuaternion = null; m.rotation.setAll(0); m.scaling.setAll(1);
         m.isPickable = false;
         s.addMesh(m);
-        m.thinInstanceSetBuffer('matrix', mtx, 16, true);
-        m.thinInstanceSetBuffer('probe', pr, 3, true);
-        m.thinInstanceRefreshBoundingInfo();
+        const part = { mesh: m, mtx: mtx.slice(), pr: pr.slice() };
+        m.thinInstanceSetBuffer('matrix', part.mtx, 16, false);
+        m.thinInstanceSetBuffer('probe', part.pr, 3, false);
+        m.doNotSyncBoundingInfo = true; m.alwaysSelectAsActiveMesh = true; // `show` decides
         m.freezeWorldMatrix();
-        this.props.push({ mesh: m, n: list.length, key });
+        copies.parts.push(part);
+        if (spin || big) this.moving.push(mat);
       }
+      if (copies.parts.length) this.props.push(copies);
     }
     this.outside(tx);
     this.doors();
@@ -359,14 +372,40 @@ export class Campus {
     }
   }
 
-  update(dt: number, eye: Vector3, gen: ShadowGenerator | null) {
+  /** Hands over only the copies that are in the picture, the nearest first, and only when that changes. */
+  private show(planes: Plane[], eye: Vector3) {
+    for (const c of this.props) {
+      const { ball: b, on, limit } = c; let changed = c.shown < 0, count = 0;
+      for (let i = 0; i < c.n; i++) {
+        let v = i < limit ? 1 : 0;
+        if (v) for (const { normal: n, d } of planes) if (n.x * b[i * 4] + n.y * b[i * 4 + 1] + n.z * b[i * 4 + 2] + d < -b[i * 4 + 3]) { v = 0; break; }
+        if (on[i] !== v) { on[i] = v; changed = true; }
+        count += v;
+      }
+      if (!changed) continue;
+      c.shown = count;
+      const far = (i: number) => (b[i * 4] - eye.x) ** 2 + (b[i * 4 + 1] - eye.y) ** 2 + (b[i * 4 + 2] - eye.z) ** 2, order: number[] = [];
+      for (let i = 0; i < c.n; i++) if (on[i]) order.push(i);
+      order.sort((i, j) => far(i) - far(j));
+      for (const p of c.parts) {
+        p.mesh.isVisible = count > 0;
+        if (!count) continue;
+        order.forEach((i, k) => { p.mtx.set(c.mtx.subarray(i * 16, i * 16 + 16), k * 16); p.pr.set(c.pr.subarray(i * 3, i * 3 + 3), k * 3); });
+        p.mesh.thinInstanceCount = count;
+        p.mesh.thinInstanceBufferUpdated('matrix'); p.mesh.thinInstanceBufferUpdated('probe');
+      }
+    }
+  }
+
+  update(dt: number, eye: Vector3, gen: ShadowGenerator | null, planes: Plane[]) {
     this.time += dt;
+    this.show(planes, eye);
     if (this.horizon) { this.horizon.position.x = eye.x; this.horizon.position.z = eye.z; }
     const k = gen?.getTransformMatrix();
     for (const m of this.all) { m.setVector3('eye', eye); if (k) m.setMatrix('castMat', k); }
-    for (const p of this.props) if (p.key === 'fan' || /^(tree|palm)/.test(p.key)) (p.mesh.material as ShaderMaterial).setFloat('time', this.time);
+    for (const m of this.moving) m.setFloat('time', this.time);
   }
 
-  plants(density: number) { for (const p of this.props) if (p.key === 'palm' || p.key === 'plant') p.mesh.thinInstanceCount = Math.ceil(p.n * density); }
+  plants(density: number) { for (const p of this.props) if (p.key === 'palm' || p.key === 'plant') p.limit = Math.ceil(p.n * density); }
   static v2 = Vector2;
 }

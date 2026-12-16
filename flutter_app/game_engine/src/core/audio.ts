@@ -23,7 +23,7 @@ export class Sound {
     this.want = true;
     if (this.ctx) { this.kick(); this.arm(); return; }
     try {
-      const c = (this.ctx = new AudioContext());
+      const c = (this.ctx = new AudioContext({ latencyHint: 'balanced' })); // a little more room, so weak phones do not crackle
       c.onstatechange = () => { console.info('Sound:', c.state); if (c.state === 'running') this.hint(false); else if (this.want) this.arm(); };
       for (const b of ['master', 'music', 'voice', 'world', 'ui'] as Bus[]) { this.bus[b] = c.createGain(); if (b !== 'master') this.bus[b].connect(this.bus.master); }
       const lim = c.createDynamicsCompressor(); lim.threshold.value = -6; lim.ratio.value = 8;
@@ -88,7 +88,7 @@ export class Sound {
     if (!this.ctx) return;
     const old = this.loops.get(slot), c = this.ctx;
     if (old && name && old.name === name) { old.gain.gain.setTargetAtTime(gain, c.currentTime, fade / 3); return; } // already playing: only the volume changes
-    if (old) { old.gain.gain.setTargetAtTime(0, c.currentTime, fade / 3); old.src.stop(c.currentTime + fade * 1.6); this.loops.delete(slot); }
+    if (old) { old.gain.gain.setTargetAtTime(0, c.currentTime, fade / 3); old.src.stop(c.currentTime + fade * 1.6); this.loops.delete(slot); if (slot === 'music') setTimeout(() => { if (![...this.loops.values()].some((l) => l.name === old.name)) this.buf.delete(`audio/${old.name}.mp3`); }, fade * 1600 + 500); } // unpacked music takes 13 to 20 MB
     if (!name) return;
     const b = await this.load(`audio/${name}.mp3`);
     if (!b || this.loops.has(slot)) return;
@@ -103,7 +103,8 @@ export class Sound {
   /** Speaks one line. Resolves true when it was heard to the end, false when there is no recording. */
   async say(id: string, rate = 1, muffled = false): Promise<boolean> {
     this.hush();
-    const b = await this.load(`voice/${id}.m4a`);
+    const file = `voice/${id}.m4a`, b = await this.load(file);
+    this.heard = [...this.heard.filter((f) => f !== file), file]; while (this.heard.length > 3) this.buf.delete(this.heard.shift()!); // only the last lines stay unpacked, for "hear it again"
     if (b && this.ctx && this.ctx.state !== 'running' && this.want) await Promise.race([this.ctx.resume().catch(() => undefined), new Promise((r) => setTimeout(r, 400))]);
     if (!b || !this.ctx || this.ctx.state !== 'running') return false;
     return new Promise((ok) => {
@@ -116,6 +117,7 @@ export class Sound {
       s.onended = end; s.start();
     });
   }
+  private heard: string[] = [];
   hush() { const s = this.speech; if (s) { try { s.src.stop(); } catch { /* already finished */ } s.end(); } }
   get speaking() { return !!this.speech; }
 

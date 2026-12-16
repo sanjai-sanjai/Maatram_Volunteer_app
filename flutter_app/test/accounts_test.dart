@@ -10,6 +10,8 @@ import 'package:maatram_volunteer_quest/core/backend/auth_store.dart';
 import 'package:maatram_volunteer_quest/core/backend/live.dart';
 import 'package:maatram_volunteer_quest/core/data/mock_data.dart';
 import 'package:maatram_volunteer_quest/core/routing/router.dart';
+import 'package:maatram_volunteer_quest/features/dashboard/dashboard_entrance.dart';
+import 'package:maatram_volunteer_quest/features/onboarding/splash_screen.dart';
 import 'package:maatram_volunteer_quest/features/registration/reg_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -194,14 +196,22 @@ void main() {
     expect(accountRedirect('/admin/signups'), '/sign-in');
     expect(accountRedirect('/account'), '/sign-in');
 
-    for (final (row, home, admin) in [
-      (_row(), '/account', '/account'),
-      (_row(verification: 'approved'), '/dashboard', '/account'),
-      (_row(role: 'admin'), '/admin', null),
+    for (final (row, admin) in [
+      (_row(), '/account'),
+      (_row(verification: 'approved'), '/account'),
+      (_row(role: 'admin'), null),
     ]) {
       AuthStore.I = _Server(row: row).store;
       await AuthStore.I.signIn('asha@example.com', 'right-password');
-      expect(accountRedirect('/welcome'), home);
+      // A saved login doesn't skip the role and login pages.
+      for (final page in ['/welcome', '/login', '/sign-in']) {
+        expect(accountRedirect(page), isNull);
+      }
+      // Only a login in progress has these steps.
+      expect(accountRedirect('/verification'), '/login');
+      expect(accountRedirect('/otp'), '/login');
+      AuthStore.I.scanned = const StudentLogin('has_email');
+      expect(accountRedirect('/otp'), isNull);
       expect(accountRedirect('/admin/reports'), admin);
       expect(accountRedirect('/admin/signups'), admin);
     }
@@ -298,6 +308,51 @@ void main() {
       await t.pump(const Duration(seconds: 30));
     });
   }
+
+  testWidgets(
+    'with a saved login: splash, Continue as, login, verified, video',
+    (t) async {
+      await t.runAsync(() {
+        AuthStore.I = _Server(row: _row(verification: 'approved')).store;
+        return AuthStore.I.signIn('asha@example.com', 'right-password');
+      });
+      Future<void> next() async {
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 200));
+        }
+      }
+
+      await open(t, '/');
+      expect(find.byType(SplashScreen), findsOneWidget);
+      await t.pump(const Duration(seconds: 11));
+      await next();
+      expect(find.text('Continue as'), findsOneWidget);
+      for (final role in ['Maatram Student', 'Alumni', 'Admin']) {
+        expect(find.text(role), findsOneWidget);
+      }
+      expect(find.byType(DashboardEntrance), findsNothing);
+
+      await t.tap(find.text('Maatram Student'));
+      await next();
+      expect(find.text('Scan QR Code'), findsOneWidget);
+
+      final saved = find.text('Already logged in? Continue as Asha Kumar');
+      await t.ensureVisible(saved);
+      await t.tap(saved);
+      await next();
+      expect(find.byType(DashboardEntrance), findsNothing);
+
+      final go = find.text('Continue to Dashboard');
+      await t.ensureVisible(go);
+      await t.tap(go);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.byType(DashboardEntrance), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 30));
+    },
+  );
 
   testWidgets('an admin cannot approve a sign-up without an ID', (t) async {
     final server = _Server(row: _row(role: 'admin'));

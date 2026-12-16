@@ -11,6 +11,9 @@ import '../../core/routing/nav.dart';
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
+  /// What the app still loads while the video plays (see main.dart).
+  static Future<void> ready = Future.value();
+
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
@@ -18,7 +21,7 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen> {
   late final VideoPlayerController _video;
   Timer? _fallback;
-  bool _exiting = false;
+  bool _leaving = false, _exiting = false;
 
   @override
   void initState() {
@@ -48,8 +51,11 @@ class _SplashScreenState extends State<SplashScreen> {
     }
   }
 
-  void _proceed() {
-    if (_exiting || !mounted) return;
+  Future<void> _proceed() async {
+    if (_leaving || !mounted) return;
+    _leaving = true;
+    await SplashScreen.ready;
+    if (!mounted) return;
     setState(() => _exiting = true);
     Timer(const Duration(milliseconds: 280), () {
       if (mounted) navReplace(context, '/welcome');
@@ -66,7 +72,8 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const bg = Color(0xFFFDFAF3);
+    // The video's own background, also used by the native launch screens.
+    const bg = Color(0xFFF8FAFA);
     return Scaffold(
       backgroundColor: bg,
       body: Semantics(

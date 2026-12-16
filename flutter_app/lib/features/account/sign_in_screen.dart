@@ -147,6 +147,7 @@ class _SignInScreenState extends State<SignInScreen> {
           ],
         ),
         const SizedBox(height: 10),
+        SavedLogin(admin: admin),
         if (admin)
           TextLink(
             'Explore the admin demo (sample data)',

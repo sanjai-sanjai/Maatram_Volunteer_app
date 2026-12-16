@@ -164,7 +164,7 @@ class AuthStore extends ChangeNotifier {
   StreamSubscription<AuthState>? _sub;
   Profile? profile;
 
-  /// The last scanned ID, kept for the code screen that follows.
+  /// The last scanned ID, kept for the code screen until the login is done.
   StudentLogin? scanned;
 
   /// Chosen before the account had a session; sent at the first sign-in.
@@ -361,6 +361,7 @@ class AuthStore extends ChangeNotifier {
       rethrow;
     }
     await refresh();
+    scanned = null;
   }
 
   // ------------------------------------------------------- contact details
@@ -426,6 +427,11 @@ class AuthStore extends ChangeNotifier {
   Future<void> refresh() async {
     final id = user?.id;
     if (id == null) return;
+    // Someone else logged in over a saved login: drop the other account's data.
+    if (profile != null && profile!.id != id) {
+      profile = null;
+      Live.I.stop();
+    }
     profile = Profile.fromRow(
       await _client.from('profiles').select().eq('id', id).single(),
     );

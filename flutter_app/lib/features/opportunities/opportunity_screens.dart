@@ -17,6 +17,7 @@ import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
 import '../../shared/widgets/additional_shared.dart';
 import '../account/account_ui.dart';
+import '../dashboard/sangamam_card.dart';
 import 'fair_turn.dart';
 
 /// Port of `opportunity-screens.tsx`.
@@ -60,6 +61,7 @@ class OpportunityCard extends StatelessWidget {
     final capacity = (op['capacity'] as num).toInt();
     final count = (op['joined'] as num).toInt() + (registered ? 1 : 0);
     final trending = op['trending'] == true;
+    final poster = isSangamamPoster(op['photo']);
     void open() => navTo(context, '/opportunities/$id');
     final label = registered
         ? 'Joined'
@@ -100,11 +102,13 @@ class OpportunityCard extends StatelessWidget {
                             children: [
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(12),
-                                child: EventPhoto(
-                                  op['photo'] as String,
-                                  fit: BoxFit.cover,
-                                  semanticLabel: op['name'] as String,
-                                ),
+                                child: poster
+                                    ? const SangamamPoster(whole: true)
+                                    : EventPhoto(
+                                        op['photo'] as String,
+                                        fit: BoxFit.cover,
+                                        semanticLabel: op['name'] as String,
+                                      ),
                               ),
                               if (trending)
                                 Positioned(
@@ -537,6 +541,18 @@ class MaSelect extends StatelessWidget {
 // Details
 // ---------------------------------------------------------------------------
 
+/// The picture on top of the details. A poster shows all of its words.
+class _PhotoBox extends StatelessWidget {
+  const _PhotoBox({required this.poster, required this.child});
+  final bool poster;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => poster
+      ? AspectRatio(aspectRatio: sangamamPosterRatio, child: child)
+      : SizedBox(height: 123, child: child);
+}
+
 class DetailsScreen extends StatefulWidget {
   const DetailsScreen({super.key, required this.id});
   final String id;
@@ -560,6 +576,8 @@ class _DetailsScreenState extends State<DetailsScreen> {
     final isFull = capacity > 0 && baseJoined >= capacity;
     final time = (op['time'] as String).split(' – ');
     final guide = guideOf(op);
+    // The sample events share one text; real events and Sangamam have their own.
+    final own = Live.on || op['guide'] != null;
 
     Widget metric(String icon, String value, String sub, bool last) => Expanded(
       child: Container(
@@ -617,8 +635,8 @@ class _DetailsScreenState extends State<DetailsScreen> {
           title: 'Opportunity Details',
           subtitle: 'View complete details and contribute to this opportunity',
         ),
-        SizedBox(
-          height: 123,
+        _PhotoBox(
+          poster: isSangamamPoster(op['photo']),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: Stack(
@@ -690,7 +708,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 6),
                         child: Text(
-                          Live.on
+                          own
                               ? op['description'] as String
                               : 'A tree plantation drive aimed at planting palm seeds across designated areas to restore green cover, combat climate change and create a cleaner, healthier environment for our future generations. This initiative encourages student participation in hands-on environmental action, fostering a sense of responsibility towards nature and a sustainable tomorrow.',
                           style: mqText(
@@ -704,19 +722,27 @@ class _DetailsScreenState extends State<DetailsScreen> {
                     const SizedBox(width: 7),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: EventPhoto(
-                        Live.on ? op['photo'] as String : 'palm-team',
-                        width: c.maxWidth * 0.27,
-                        height: 75,
-                        fit: BoxFit.cover,
-                        semanticLabel: op['name'] as String,
-                      ),
+                      child: isSangamamPoster(op['photo'])
+                          ? SizedBox(
+                              width: c.maxWidth * 0.34,
+                              child: const AspectRatio(
+                                aspectRatio: sangamamPosterRatio,
+                                child: SangamamPoster(),
+                              ),
+                            )
+                          : EventPhoto(
+                              own ? op['photo'] as String : 'palm-team',
+                              width: c.maxWidth * 0.27,
+                              height: 75,
+                              fit: BoxFit.cover,
+                              semanticLabel: op['name'] as String,
+                            ),
                     ),
                   ],
                 ),
                 MaAction(
                   onTap: () => setState(
-                    () => _feedback = Live.on
+                    () => _feedback = own
                         ? guide.first['text'] as String
                         : 'Every seed planted contributes to biodiversity and a greener community.',
                   ),
@@ -879,7 +905,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
                         ),
                       ),
                       Text(
-                        Live.on
+                        own
                             ? 'Join in and make a difference.'
                             : 'Be a part of this green mission.',
                         style: mqText(size: 8, color: MqColors.ink),
@@ -1881,7 +1907,9 @@ class _RegistrationCelebrationState extends State<_RegistrationCelebration>
                                           ),
                                           onTap: () {
                                             _close();
-                                            final cid = Live.on
+                                            final cid =
+                                                Live.on ||
+                                                    op['id'] == 'sangamam-2027'
                                                 ? op['id']
                                                 : op['id'] == 'palm-seeds'
                                                 ? 'palm-plantation'

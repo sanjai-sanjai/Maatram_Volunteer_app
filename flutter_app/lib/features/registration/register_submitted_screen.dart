@@ -213,16 +213,14 @@ class RegisterSubmittedScreen extends StatelessWidget {
         LayoutBuilder(
           builder: (context, c) {
             final m = c.maxWidth * 0.12;
+            // Until the email is confirmed, a saved login is another account.
+            final signedIn = AuthStore.I.signedIn && !RegDraft.confirmEmail;
             return Padding(
               padding: EdgeInsets.fromLTRB(m, 22, m, 6),
               child: PrimaryButton(
-                label: AuthStore.I.signedIn
-                    ? 'View My Account'
-                    : 'Go to Sign In',
-                onPressed: () => navReplace(
-                  context,
-                  AuthStore.I.signedIn ? '/account' : '/sign-in',
-                ),
+                label: signedIn ? 'View My Account' : 'Go to Sign In',
+                onPressed: () =>
+                    navReplace(context, signedIn ? '/account' : '/sign-in'),
               ),
             );
           },

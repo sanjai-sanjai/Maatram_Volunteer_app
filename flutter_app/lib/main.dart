@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +9,7 @@ import 'app.dart';
 import 'core/backend/auth_store.dart';
 import 'core/data/mock_data.dart';
 import 'core/routing/router.dart' show AppErrorView;
+import 'features/onboarding/splash_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,6 +25,18 @@ Future<void> main() async {
   );
   // Root errorComponent equivalent: a crashing page shows a recoverable error view.
   ErrorWidget.builder = (details) => AppErrorView(details: details);
+  final loaded = _load();
+  // The splash video needs none of it, so it starts at once and waits for the
+  // rest at its end. A link to another page needs everything first.
+  if (PlatformDispatcher.instance.defaultRouteName == '/') {
+    SplashScreen.ready = loaded;
+  } else {
+    await loaded;
+  }
+  runApp(const MaatramApp());
+}
+
+Future<void> _load() async {
   await MockData.load();
   try {
     await AuthStore.start();
@@ -31,5 +46,4 @@ Future<void> main() async {
       FlutterErrorDetails(exception: e, stack: st, library: 'accounts'),
     );
   }
-  runApp(const MaatramApp());
 }

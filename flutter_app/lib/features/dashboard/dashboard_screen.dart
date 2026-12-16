@@ -16,6 +16,7 @@ import '../adventures/adventures_section.dart';
 import '../account/account_ui.dart';
 import 'blast_popup.dart';
 import 'dashboard_entrance.dart';
+import 'sangamam_card.dart';
 
 /// Port of `routes/dashboard.tsx` (Student Home).
 class DashboardScreen extends StatefulWidget {
@@ -81,10 +82,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final s = data.student;
     final d = data.dashboard;
     final act = data.mock['mockActive'] as Json;
-    final op = data.opportunities.first;
-    final pct = (op['capacity'] as num) == 0
-        ? 0
-        : ((op['joined'] as num) / (op['capacity'] as num) * 100).round();
     final role = _session.get('maatram-role') ?? 'student';
     final category = role == 'alumni' && !Live.on
         ? 'Alumni'
@@ -161,7 +158,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         'Upcoming Opportunities',
                         trailing: _viewAll(d),
                       ),
-                      _opportunityCard(op, pct),
+                      SangamamCard(event: sangamamEvent(data.opportunities)),
                       const SizedBox(height: 20),
                       const AdventuresSection(),
                       const SizedBox(height: 20),
@@ -479,218 +476,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const SizedBox(width: 6),
           const Lucide('ArrowRight', size: 20, color: MqColors.ink),
         ],
-      ),
-    );
-  }
-
-  Widget _opportunityCard(Json op, int pct) {
-    Widget meta(String icon, String text) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Lucide(icon, size: 13, color: const Color(0xFF64748B)),
-        const SizedBox(width: 4),
-        Text(
-          text,
-          style: mqText(
-            size: 11,
-            weight: FontWeight.w600,
-            height: 1.35,
-            color: const Color(0xFF475569),
-          ),
-        ),
-      ],
-    );
-    final remaining = (op['capacity'] as num) - (op['joined'] as num);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF0EFF0)),
-        boxShadow: [cssShadow(0, 4, 12, rgba(0, 0, 0, 0.08))],
-      ),
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final imgW = math.max(130.0, (c.maxWidth - 12) * 0.38);
-          return Column(
-            children: [
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      width: imgW,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 180),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: Image.asset(
-                            asset(op['image'] as String),
-                            fit: BoxFit.cover,
-                            semanticLabel: 'Volunteers planting seedlings',
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 5),
-                            child: Text(
-                              op['name'] as String,
-                              style: mqText(
-                                size: 16.5,
-                                weight: FontWeight.w800,
-                                height: 1.25,
-                                letterSpacingEm: -0.035,
-                                color: const Color(0xFF0F172A),
-                              ),
-                            ),
-                          ),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              meta('MapPin', op['location'] as String),
-                              meta('CalendarDays', op['date'] as String),
-                              meta('Clock3', op['time'] as String),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              const Lucide(
-                                'Users',
-                                size: 17,
-                                color: Color(0xFF0F172A),
-                              ),
-                              const SizedBox(width: 7),
-                              Flexible(
-                                child: Text(
-                                  '${op['joined']} / ${op['capacity']} Volunteers Joined',
-                                  style: mqText(
-                                    size: 12.5,
-                                    weight: FontWeight.w700,
-                                    color: const Color(0xFF0F172A),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Container(
-                            height: 8,
-                            margin: const EdgeInsets.only(top: 8, bottom: 10),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEDE8DC),
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: FractionallySizedBox(
-                              alignment: Alignment.centerLeft,
-                              widthFactor: pct / 100,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: MqColors.yellow,
-                                  borderRadius: BorderRadius.circular(99),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.only(right: 10),
-                                decoration: const BoxDecoration(
-                                  border: Border(
-                                    right: BorderSide(
-                                      color: Color(0xFFCBD5E1),
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                ),
-                                child: const Lucide(
-                                  'Users',
-                                  size: 24,
-                                  color: Color(0xFF1E293B),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '$remaining Slots Remaining!',
-                                      style: mqText(
-                                        size: 12.5,
-                                        weight: FontWeight.w800,
-                                        height: 1.3,
-                                        color: const Color(0xFF0F172A),
-                                      ),
-                                    ),
-                                    Text(
-                                      'Click to contribute your volunteering.',
-                                      style: mqText(
-                                        size: 10.5,
-                                        weight: FontWeight.w500,
-                                        height: 1.3,
-                                        color: const Color(0xFF64748B),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12 + 4),
-              Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: MqColors.yellow,
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [cssShadow(0, 2, 8, rgba(254, 200, 2, 0.4))],
-                ),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => navTo(context, '/opportunities/${op['id']}'),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 44),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'Contribute',
-                            style: mqText(
-                              size: 14.5,
-                              weight: FontWeight.w800,
-                              color: const Color(0xFF0F172A),
-                            ),
-                          ),
-                          const SizedBox(width: 9),
-                          const Lucide(
-                            'ArrowRight',
-                            size: 18,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
       ),
     );
   }

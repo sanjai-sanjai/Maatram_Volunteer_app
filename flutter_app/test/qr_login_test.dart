@@ -348,6 +348,25 @@ void main() {
     await close(t);
   });
 
+  testWidgets('a saved login can still log in again with a code', (t) async {
+    await t.runAsync(() => db.store.verifyEmailedCode('MT4507', '123456'));
+    expect(db.store.signedIn, isTrue);
+    await open(t, '/login');
+    await t.tap(find.text("Can't scan? Enter your Maatram ID"));
+    await wait(t, 0.4);
+    await t.enterText(find.byType(TextField), 'MT4507');
+    await t.tap(find.text('Continue'));
+    await wait(t, 6);
+    expect(find.byType(OtpScreen), findsOneWidget);
+    await t.enterText(find.byType(TextField), '123456');
+    await t.pump();
+    await t.tap(find.text('Verify & Log In'));
+    await wait(t, 3);
+    expect(find.text('Continue to Dashboard'), findsOneWidget);
+    expect(db.store.scanned, isNull);
+    await close(t);
+  });
+
   testWidgets('a blocked camera says what to do and can be retried', (t) async {
     camera.allowed = false;
     await open(t, '/login');
