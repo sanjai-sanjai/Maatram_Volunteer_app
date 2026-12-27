@@ -1,0 +1,2 @@
+[functions.send-count-sync-fcm]
+verify_jwt = false

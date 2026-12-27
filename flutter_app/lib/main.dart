@@ -9,6 +9,7 @@ import 'app.dart';
 import 'core/backend/auth_store.dart';
 import 'core/data/mock_data.dart';
 import 'core/routing/router.dart' show AppErrorView;
+import 'core/services/push_service.dart';
 import 'features/onboarding/splash_screen.dart';
 
 Future<void> main() async {
@@ -38,6 +39,7 @@ Future<void> main() async {
 
 Future<void> _load() async {
   await MockData.load();
+  await PushService.I.initialize();
   try {
     await AuthStore.start();
   } catch (e, st) {

@@ -22,6 +22,7 @@ import '../../features/chat/chat_screen.dart';
 import '../../features/community/community_screens.dart';
 import '../../features/fund/fund_screens.dart';
 import '../../features/impact/impact_screen.dart';
+import '../../features/notifications/volunteer_notifications_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/opportunities/opportunity_screens.dart';
 import '../state/admin_community_state.dart';
@@ -138,7 +139,7 @@ final List<RouteBase> featureRoutes = [
     path: '/admin/pulse/targeting',
     builder: (c, s) => PulseTargetingScreen(
       key: ValueKey(s.uri.toString()),
-      eventId: s.uri.queryParameters['event'] ?? 'palm-seeds',
+      eventId: s.uri.queryParameters['event'] ?? (Live.on ? '' : 'palm-seeds'),
     ),
   ),
   GoRoute(
@@ -147,7 +148,7 @@ final List<RouteBase> featureRoutes = [
       final t = int.tryParse(s.uri.queryParameters['tier'] ?? '');
       return PulseSuccessScreen(
         key: ValueKey(s.uri.toString()),
-        eventId: s.uri.queryParameters['event'] ?? 'palm-seeds',
+        eventId: s.uri.queryParameters['event'] ?? (Live.on ? '' : 'palm-seeds'),
         tier: const [1, 2, 3].contains(t) ? t! : 1,
       );
     },
@@ -173,6 +174,10 @@ final List<RouteBase> featureRoutes = [
           ? const NotFoundScreen()
           : VolunteerReviewScreen(key: ValueKey(v['id']), v: v);
     },
+  ),
+  GoRoute(
+    path: '/notifications',
+    builder: (c, s) => const VolunteerNotificationsScreen(),
   ),
   GoRoute(
     path: '/admin/volunteers/:id',

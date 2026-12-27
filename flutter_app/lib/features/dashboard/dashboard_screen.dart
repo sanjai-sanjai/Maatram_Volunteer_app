@@ -872,19 +872,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _openNotifications(BuildContext context) {
-    markNotificationsRead(context);
-    final notes = (MockData.I.mock['mockNotifications'] as List).cast<String>();
-    showMqSheet(
-      context,
-      title: 'Notifications',
-      builder: (ctx) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final n in notes)
-            MqListItem(icon: 'Bell', iconColor: MqColors.gold, label: n),
-        ],
-      ),
-    );
+    navTo(context, '/notifications');
   }
 }
 

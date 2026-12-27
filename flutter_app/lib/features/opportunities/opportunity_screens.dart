@@ -59,7 +59,8 @@ class OpportunityCard extends StatelessWidget {
     final id = op['id'] as String;
     final registered = s.joined.contains(id);
     final capacity = (op['capacity'] as num).toInt();
-    final count = (op['joined'] as num).toInt() + (registered ? 1 : 0);
+    final count = (op['joined'] as num).toInt() +
+        (!Live.on && registered ? 1 : 0);
     final trending = op['trending'] == true;
     final poster = isSangamamPoster(op['photo']);
     void open() => navTo(context, '/opportunities/$id');
@@ -686,7 +687,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
                 ),
                 metric(
                   'Users',
-                  '${baseJoined + (joined ? 1 : 0)} / $capacity',
+                  '${baseJoined + (!Live.on && joined ? 1 : 0)} / $capacity',
                   'Volunteers Joined',
                   true,
                 ),
@@ -897,7 +898,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${capacity - baseJoined - (joined ? 1 : 0)} Slots Remaining!',
+                        '${capacity - baseJoined - (!Live.on && joined ? 1 : 0)} Slots Remaining!',
                         style: mqText(
                           size: 12,
                           weight: FontWeight.w700,
@@ -924,7 +925,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${baseJoined + (joined ? 1 : 0)} / $capacity',
+                        '${baseJoined + (!Live.on && joined ? 1 : 0)} / $capacity',
                         style: mqText(
                           size: 12,
                           weight: FontWeight.w700,

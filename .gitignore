@@ -13,3 +13,21 @@ key.properties
 .idea/
 .vscode/
 .DS_Store
+
+# Firebase native config files (kept per-environment locally, never committed)
+flutter_app/android/app/google-services*.json
+flutter_app/android/app/src/*/google-services.json
+
+# Generated files and local credentials
+/flutter_app/android/build/
+/supabase/.temp/
+**/google-services.json
+**/*firebase-adminsdk*.json
+**/.env
+**/.env.*
+!**/.env.example
+*.dump
+*.pem
+*.jks
+*.keystore
+**/__pycache__/

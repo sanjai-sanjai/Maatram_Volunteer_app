@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/push_service.dart';
 import '../utils/maatram_id.dart';
 import 'live.dart';
 
@@ -19,6 +20,48 @@ const supabasePublishableKey = String.fromEnvironment(
 );
 
 enum Verification { pending, approved, rejected }
+
+enum VolunteerLinkStatus { pending, approved, rejected, conflicting, revoked }
+
+/// A row of `public.profile_volunteer_links` joined with volunteer & profile info.
+class VolunteerLink {
+  VolunteerLink.fromJson(Map<String, dynamic> j)
+    : id = (j['id'] as num).toInt(),
+      profileId = j['profileId'] as String,
+      maatramId = j['maatramId'] as String,
+      status = VolunteerLinkStatus.values.byName(j['status'] as String),
+      linkMethod = j['linkMethod'] as String? ?? 'id_card_upload',
+      idDocPath = j['idDocPath'] as String?,
+      note = j['note'] as String? ?? '',
+      requestedAt = j['requestedAt'] as String? ?? '',
+      reviewedAt = j['reviewedAt'] as String?,
+      revision = (j['revision'] as num?)?.toInt() ?? 1,
+      profileName = j['profileName'] as String? ?? '',
+      profileEmail = j['profileEmail'] as String? ?? '',
+      profileVerification = j['profileVerification'] as String? ?? '',
+      volunteerName = j['volunteerName'] as String? ?? '',
+      volunteerType = j['volunteerType'] as String? ?? '',
+      volunteerLocation = j['volunteerLocation'] as String? ?? '',
+      studyYear = j['studyYear'] as String? ?? '';
+
+  final int id;
+  final String profileId;
+  final String maatramId;
+  final VolunteerLinkStatus status;
+  final String linkMethod;
+  final String? idDocPath;
+  final String note;
+  final String requestedAt;
+  final String? reviewedAt;
+  final int revision;
+  final String profileName;
+  final String profileEmail;
+  final String profileVerification;
+  final String volunteerName;
+  final String volunteerType;
+  final String volunteerLocation;
+  final String studyYear;
+}
 
 /// A row of `public.profiles`.
 class Profile {
@@ -163,6 +206,7 @@ class AuthStore extends ChangeNotifier {
   final SupabaseClient? _db;
   StreamSubscription<AuthState>? _sub;
   Profile? profile;
+  VolunteerLink? volunteerLink;
 
   /// The last scanned ID, kept for the code screen until the login is done.
   StudentLogin? scanned;
@@ -252,6 +296,28 @@ class AuthStore extends ChangeNotifier {
   Future<void> signIn(String email, String password) async {
     await _client.auth.signInWithPassword(email: email, password: password);
     await _afterSignIn();
+  }
+
+  /// Sends a password recovery code/link to [email].
+  Future<void> sendPasswordReset(String email) => _client.auth
+      .resetPasswordForEmail(
+        email.trim(),
+        redirectTo: kIsWeb ? Uri.base.origin : null,
+      );
+
+  /// Verifies the recovery [code] sent to [email] and sets [newPassword].
+  Future<void> confirmPasswordReset({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await _client.auth.verifyOTP(
+      type: OtpType.recovery,
+      email: email.trim(),
+      token: code.trim(),
+    );
+    await _client.auth.updateUser(UserAttributes(password: newPassword));
+    await refresh();
   }
 
   // --------------------------------------------- student login (QR + code)
@@ -417,9 +483,13 @@ class AuthStore extends ChangeNotifier {
     await refresh();
   }
 
+  SupabaseClient get client => _client;
+
   Future<void> signOut() async {
+    await PushService.I.clearToken();
     if (signedIn) await _client.auth.signOut(scope: SignOutScope.local);
     profile = null;
+    volunteerLink = null;
     Live.I.stop();
     notifyListeners();
   }
@@ -430,15 +500,35 @@ class AuthStore extends ChangeNotifier {
     // Someone else logged in over a saved login: drop the other account's data.
     if (profile != null && profile!.id != id) {
       profile = null;
+      volunteerLink = null;
       Live.I.stop();
+      unawaited(PushService.I.clearNativeNotifications());
     }
     profile = Profile.fromRow(
       await _client.from('profiles').select().eq('id', id).single(),
     );
+    if (!isAdmin) {
+      try {
+        final raw = await _client.rpc('my_volunteer_link', params: const {});
+        volunteerLink = raw is Map && raw['id'] != null
+            ? VolunteerLink.fromJson(Map<String, dynamic>.from(raw))
+            : null;
+      } on PostgrestException catch (e) {
+        if (e.code != 'PGRST202' && e.code != 'PGRST205' && e.code != '42P01') {
+          rethrow;
+        }
+        volunteerLink = null;
+      }
+    } else {
+      volunteerLink = null;
+    }
     if (isAdmin || profile!.verification == Verification.approved) {
       await Live.I.load(isAdmin: isAdmin);
     } else {
       Live.I.stop();
+    }
+    if (!isAdmin) {
+      unawaited(PushService.I.syncSession());
     }
     notifyListeners();
   }
@@ -484,6 +574,84 @@ class AuthStore extends ChangeNotifier {
   /// A link to a private file that stops working after five minutes.
   Future<String> fileUrl(String path) =>
       _client.storage.from(_bucket).createSignedUrl(path, 300);
+
+  /// Uploads an ID proof to private storage and submits a one-time volunteer
+  /// identity link request via `request_volunteer_link`.
+  Future<VolunteerLink> requestVolunteerLink({
+    required String maatramId,
+    required UploadFile idProof,
+  }) async {
+    final id = user!.id;
+    final cleanId = asMaatramId(maatramId) ?? maatramId.trim().toUpperCase();
+    final path =
+        '$id/link_${DateTime.now().millisecondsSinceEpoch}.${idProof.ext}';
+    await _client.storage
+        .from(_bucket)
+        .uploadBinary(
+          path,
+          idProof.bytes,
+          fileOptions: FileOptions(contentType: idProof.contentType),
+        );
+    final raw = await _client.rpc(
+      'request_volunteer_link',
+      params: {'maatram_id': cleanId, 'id_doc_path': path},
+    );
+    final link = VolunteerLink.fromJson(
+      Map<String, dynamic>.from(raw as Map),
+    );
+    volunteerLink = link;
+    notifyListeners();
+    return link;
+  }
+
+  Future<List<VolunteerLink>> volunteerLinkRequests() async {
+    try {
+      final raw = await _client.rpc(
+        'admin_volunteer_link_requests',
+        params: const {},
+      );
+      final list = raw as List? ?? const [];
+      return [
+        for (final item in list)
+          VolunteerLink.fromJson(Map<String, dynamic>.from(item as Map)),
+      ];
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST202' && e.code != 'PGRST205' && e.code != '42P01') {
+        rethrow;
+      }
+      return const <VolunteerLink>[];
+    }
+  }
+
+  Future<void> reviewVolunteerLink(
+    int linkId, {
+    required bool approve,
+    required int expectedRevision,
+    required bool confirmedIdentity,
+    String note = '',
+  }) => _client.rpc(
+    'admin_review_volunteer_link',
+    params: {
+      'link_id': linkId,
+      'approve': approve,
+      'expected_revision': expectedRevision,
+      'confirmed_identity': confirmedIdentity,
+      'note': note,
+    },
+  );
+
+  Future<void> revokeVolunteerLink(
+    int linkId, {
+    required String reason,
+    required int expectedRevision,
+  }) => _client.rpc(
+    'admin_revoke_volunteer_link',
+    params: {
+      'link_id': linkId,
+      'reason': reason,
+      'expected_revision': expectedRevision,
+    },
+  );
 }
 
 const _offline =

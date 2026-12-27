@@ -32,6 +32,10 @@ class Live extends ChangeNotifier {
   Json admin = const {};
   final List<RealtimeChannel> _channels = [];
   Timer? _debounce;
+  bool _hadDisconnect = false;
+  final Map<String, int> _eventCountVersions = {};
+  final Map<String, ({int confirmed, int capacity, bool cancelled, int version})>
+  _liveCounts = {};
 
   /// Loads everything. Throws if the server can't be reached.
   Future<void> load({required bool isAdmin}) async {
@@ -43,8 +47,85 @@ class Live extends ChangeNotifier {
     admin = adm;
     _on = true;
     MockData.I = liveData(MockData.sample, snapshot, admin);
+    _reconcileCachedVersions();
     _listen();
     notifyListeners();
+  }
+
+  void _reconcileCachedVersions() {
+    for (final op in MockData.I.additionalOpportunities) {
+      final id = op['id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      final incomingVer = (op['countVersion'] as num?)?.toInt() ?? 1;
+      final knownVer = _eventCountVersions[id] ?? 0;
+      if (incomingVer >= knownVer) {
+        _eventCountVersions[id] = incomingVer;
+        _liveCounts[id] = (
+          confirmed: (op['joined'] as num?)?.toInt() ?? 0,
+          capacity: (op['capacity'] as num?)?.toInt() ?? 0,
+          cancelled: op['status'] == 'Cancelled',
+          version: incomingVer,
+        );
+      } else {
+        final newer = _liveCounts[id];
+        if (newer != null) {
+          op['joined'] = newer.confirmed;
+          op['registered'] = newer.confirmed;
+          op['capacity'] = newer.capacity;
+          op['needed'] = newer.capacity;
+          op['countVersion'] = newer.version;
+          if (newer.cancelled) op['status'] = 'Cancelled';
+        }
+      }
+    }
+  }
+
+  /// Applies a version-guarded live count update from Realtime or background FCM.
+  /// Returns true if the update was newer and applied.
+  bool applyCountUpdate(
+    String eventId, {
+    required int confirmedCount,
+    required int capacity,
+    required bool cancelled,
+    required int countVersion,
+  }) {
+    if (!_on || eventId.isEmpty) return false;
+    final prev = _eventCountVersions[eventId] ?? 0;
+    if (countVersion <= prev) return false;
+
+    _eventCountVersions[eventId] = countVersion;
+    _liveCounts[eventId] = (
+      confirmed: confirmedCount,
+      capacity: capacity,
+      cancelled: cancelled,
+      version: countVersion,
+    );
+
+    void patchList(List<Json> list) {
+      if (cancelled && !AuthStore.I.isAdmin) {
+        list.removeWhere((o) => o['id']?.toString() == eventId);
+        return;
+      }
+      for (final op in list) {
+        if (op['id']?.toString() != eventId) continue;
+        op['joined'] = confirmedCount;
+        op['registered'] = confirmedCount;
+        op['capacity'] = capacity;
+        op['needed'] = capacity;
+        op['countVersion'] = countVersion;
+        if (cancelled) op['status'] = 'Cancelled';
+      }
+    }
+
+    patchList(MockData.I.additionalOpportunities);
+    if (MockData.I.mock['mockOpportunities'] is List) {
+      patchList((MockData.I.mock['mockOpportunities'] as List).cast<Json>());
+    }
+    if (admin['adminEvents'] is List) {
+      patchList((admin['adminEvents'] as List).cast<Json>());
+    }
+    notifyListeners();
+    return true;
   }
 
   Future<void> refresh() => load(isAdmin: AuthStore.I.isAdmin);
@@ -67,6 +148,9 @@ class Live extends ChangeNotifier {
     }
     _channels.clear();
     _debounce?.cancel();
+    _hadDisconnect = false;
+    _eventCountVersions.clear();
+    _liveCounts.clear();
     if (!_on) return;
     _on = false;
     snapshot = const {};
@@ -83,7 +167,7 @@ class Live extends ChangeNotifier {
       db
           .channel('notifications-$id')
           .onPostgresChanges(
-            event: PostgresChangeEvent.insert,
+            event: PostgresChangeEvent.all,
             schema: 'public',
             table: 'notifications',
             filter: PostgresChangeFilter(
@@ -101,6 +185,49 @@ class Live extends ChangeNotifier {
                   debugPrint('Background refresh failed: $e');
                 }
               });
+            },
+          )
+          .subscribe((status, _) {
+            if (status == RealtimeSubscribeStatus.channelError ||
+                status == RealtimeSubscribeStatus.timedOut ||
+                status == RealtimeSubscribeStatus.closed) {
+              _hadDisconnect = true;
+            } else if (status == RealtimeSubscribeStatus.subscribed &&
+                _hadDisconnect) {
+              _hadDisconnect = false;
+              refresh().catchError(
+                (Object e) => debugPrint('Reconnect refresh failed: $e'),
+              );
+            }
+          }),
+    );
+    _channels.add(
+      db
+          .channel('event-counts-$id')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'event_registration_counts',
+            callback: (payload) {
+              final rec = payload.newRecord;
+              if (rec.isEmpty) return;
+              final eid = rec['event_id']?.toString() ?? '';
+              final confirmed = (rec['confirmed_count'] as num?)?.toInt();
+              final cap = (rec['capacity'] as num?)?.toInt();
+              final ver = (rec['count_version'] as num?)?.toInt();
+              if (eid.isEmpty ||
+                  confirmed == null ||
+                  cap == null ||
+                  ver == null) {
+                return;
+              }
+              applyCountUpdate(
+                eid,
+                confirmedCount: confirmed,
+                capacity: cap,
+                cancelled: rec['cancelled'] == true,
+                countVersion: ver,
+              );
             },
           )
           .subscribe(),
@@ -286,10 +413,7 @@ MockData liveData(MockData sample, Json s, Json adm) {
       {
         ...op,
         'photo': op['image'],
-        // Screens add one for "me", so leave myself out of the count here.
-        'joined':
-            (op['joined'] as num).toInt() -
-            (regs[op['id']]?['status'] == 'confirmed' ? 1 : 0),
+        'joined': (op['joined'] as num).toInt(),
       },
   ];
   final byId = {for (final o in ops) o['id']: o};

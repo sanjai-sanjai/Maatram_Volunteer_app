@@ -76,10 +76,17 @@ Object _live(String who, String path) =>
 
 /// A stand-in Supabase server that records every request.
 class _Server {
-  _Server({Map<String, dynamic>? row, this.confirm = false})
-    : row = row ?? _row();
+  _Server({
+    Map<String, dynamic>? row,
+    this.confirm = false,
+    this.myLink,
+    List<Map<String, dynamic>>? linkRequests,
+  }) : row = row ?? _row(),
+       linkRequests = linkRequests ?? <Map<String, dynamic>>[];
   Map<String, dynamic> row;
   final bool confirm;
+  Map<String, dynamic>? myLink;
+  List<Map<String, dynamic>> linkRequests;
   final log = <http.Request>[];
 
   late final AuthStore store = () {
@@ -113,6 +120,9 @@ class _Server {
     };
     final path = q.url.path;
     if (path.endsWith('/signup')) return json(confirm ? _user : session);
+    if (path.endsWith('/recover')) return json({});
+    if (path.endsWith('/verify')) return json(session);
+    if (path.endsWith('/user')) return json(_user);
     if (path.endsWith('/token')) {
       return (jsonDecode(q.body) as Map)['password'] == 'right-password'
           ? json(session)
@@ -133,6 +143,57 @@ class _Server {
     }
     if (path.endsWith('/rpc/my_snapshot')) return json(_live('student', path));
     if (path.endsWith('/rpc/admin_snapshot')) return json(_live('admin', path));
+    if (path.endsWith('/rpc/my_volunteer_link')) {
+      return json(myLink ?? <String, dynamic>{});
+    }
+    if (path.endsWith('/rpc/request_volunteer_link')) {
+      final body = jsonDecode(q.body) as Map<String, dynamic>;
+      myLink = {
+        'id': 42,
+        'profileId': _uid,
+        'maatramId': body['maatram_id'],
+        'status': 'pending',
+        'linkMethod': 'id_card_upload',
+        'idDocPath': body['id_doc_path'],
+        'note': '',
+        'requestedAt': 'just now',
+        'reviewedAt': null,
+        'volunteerName': 'Asha Kumar',
+        'volunteerType': 'Student',
+        'volunteerLocation': 'Chennai',
+      };
+      return json(myLink!);
+    }
+    if (path.endsWith('/rpc/admin_volunteer_link_requests')) {
+      return json(linkRequests);
+    }
+    if (path.endsWith('/rpc/admin_review_volunteer_link')) {
+      final body = jsonDecode(q.body) as Map<String, dynamic>;
+      final id = (body['link_id'] as num).toInt();
+      final approve = body['approve'] as bool;
+      final note = body['note'] as String? ?? '';
+      for (final r in linkRequests) {
+        if ((r['id'] as num).toInt() == id) {
+          r['status'] = approve ? 'approved' : 'rejected';
+          r['note'] = note;
+          r['revision'] = (r['revision'] as int? ?? 1) + 1;
+        }
+      }
+      return json({});
+    }
+    if (path.endsWith('/rpc/admin_revoke_volunteer_link')) {
+      final body = jsonDecode(q.body) as Map<String, dynamic>;
+      final id = (body['link_id'] as num).toInt();
+      final reason = body['reason'] as String? ?? '';
+      for (final r in linkRequests) {
+        if ((r['id'] as num).toInt() == id) {
+          r['status'] = 'revoked';
+          r['note'] = reason;
+          r['revision'] = (r['revision'] as int? ?? 1) + 1;
+        }
+      }
+      return json({});
+    }
     return json({}, 404);
   }
 }
@@ -371,4 +432,261 @@ void main() {
       isFalse,
     );
   });
+
+  testWidgets('admin sign-in supports register and SQL promotion check', (
+    t,
+  ) async {
+    final server = _Server(row: _row(role: 'volunteer'), confirm: true);
+    AuthStore.I = server.store;
+    await open(t, '/sign-in?as=admin');
+    expect(find.text('New admin? Register with email & password'), findsOneWidget);
+    await t.ensureVisible(
+      find.text('New admin? Register with email & password'),
+    );
+    await t.tap(find.text('New admin? Register with email & password'));
+    await t.pump();
+
+    final fields = find.byType(TextField);
+    await t.enterText(fields.at(0), 'Admin User');
+    await t.enterText(fields.at(1), 'admin@maatram.org');
+    await t.enterText(fields.at(2), 'secret123');
+    await t.enterText(fields.at(3), 'secret123');
+    await t.ensureVisible(find.text('Create Admin Account'));
+    await t.tap(find.text('Create Admin Account'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pump(const Duration(milliseconds: 200));
+
+    expect(server.log.any((q) => q.url.path.endsWith('/signup')), isTrue);
+    expect(
+      find.textContaining("update public.profiles set role = 'admin'"),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('admin sign-in supports password reset with recovery code', (
+    t,
+  ) async {
+    final server = _Server(row: _row(role: 'admin'));
+    AuthStore.I = server.store;
+    await open(t, '/sign-in?as=admin');
+    await t.ensureVisible(find.text('Forgot password? Reset with email code'));
+    await t.tap(find.text('Forgot password? Reset with email code'));
+    await t.pump();
+
+    await t.enterText(find.byType(TextField).first, 'admin@maatram.org');
+    await t.ensureVisible(find.text('Send Reset Code'));
+    await t.tap(find.text('Send Reset Code'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pump(const Duration(milliseconds: 200));
+
+    expect(server.log.any((q) => q.url.path.endsWith('/recover')), isTrue);
+    expect(find.text('Reset Password & Sign In'), findsOneWidget);
+
+    final fields = find.byType(TextField);
+    await t.enterText(fields.at(1), '123456');
+    await t.enterText(fields.at(2), 'newpass123');
+    await t.enterText(fields.at(3), 'newpass123');
+    await t.ensureVisible(find.text('Reset Password & Sign In'));
+    await t.tap(find.text('Reset Password & Sign In'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pump(const Duration(milliseconds: 200));
+
+    expect(server.log.any((q) => q.url.path.endsWith('/verify')), isTrue);
+    expect(server.log.any((q) => q.url.path.endsWith('/user')), isTrue);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 30));
+  });
+
+  test(
+    'requestVolunteerLink uploads private ID proof and calls request_volunteer_link',
+    () async {
+      final server = _Server(row: _row(verification: 'approved'));
+      await server.store.signIn(
+        'asha@example.com',
+        'right-password',
+      );
+      final link = await server.store.requestVolunteerLink(
+        maatramId: ' maa0012 ',
+        idProof: idProof,
+      );
+      expect(link.maatramId, 'MAA0012');
+      expect(link.status, VolunteerLinkStatus.pending);
+      expect(server.store.volunteerLink?.maatramId, 'MAA0012');
+      final upload = server.log.singleWhere(
+        (q) => q.url.path.contains('/storage/'),
+      );
+      expect(upload.url.path, contains('/verification/$_uid/link_'));
+      final rpc = server.log.singleWhere(
+        (q) => q.url.path.endsWith('/rpc/request_volunteer_link'),
+      );
+      final body = jsonDecode(rpc.body) as Map<String, dynamic>;
+      expect(body['maatram_id'], 'MAA0012');
+      expect(body['id_doc_path'], startsWith('$_uid/link_'));
+    },
+  );
+
+  for (final (status, expectedBadge, expectedSubmit) in [
+    (null, 'Unlinked', true),
+    ('pending', 'Pending Review', false),
+    ('approved', 'Verified', false),
+    ('rejected', 'Rejected', true),
+    ('conflicting', 'Conflict', true),
+    ('revoked', 'Revoked', true),
+  ]) {
+    testWidgets(
+      'AccountScreen renders volunteer identity verification state: ${status ?? 'unlinked'}',
+      (t) async {
+        final server = _Server(
+          row: _row(verification: 'approved'),
+          myLink: status == null
+              ? null
+              : {
+                  'id': 1,
+                  'profileId': _uid,
+                  'maatramId': 'MAA0012',
+                  'status': status,
+                  'linkMethod': 'id_card_upload',
+                  'idDocPath': '$_uid/link_1.pdf',
+                  'note': status == 'rejected'
+                      ? 'Blurry photo'
+                      : status == 'revoked'
+                      ? 'Duplicate claim'
+                      : status == 'conflicting'
+                      ? 'Already claimed by another profile'
+                      : '',
+                  'requestedAt': 'today',
+                  'revision': 1,
+                  'volunteerName': 'Asha Kumar',
+                  'volunteerType': 'Student',
+                  'volunteerLocation': 'Chennai',
+                },
+        );
+        await t.runAsync(
+          () => server.store.signIn(
+            'asha@example.com',
+            'right-password',
+          ),
+        );
+        AuthStore.I = server.store;
+        await open(t, '/account');
+        expect(find.text('Maatram Identity Verification'), findsOneWidget);
+        expect(find.text(expectedBadge), findsOneWidget);
+        expect(
+          find.text('Submit Verification Request'),
+          expectedSubmit ? findsOneWidget : findsNothing,
+        );
+        await t.pumpWidget(const SizedBox());
+        await t.pump(const Duration(seconds: 30));
+      },
+    );
+  }
+
+  testWidgets(
+    'AdminSignupsScreen approves, rejects, and revokes volunteer link requests',
+    (t) async {
+      final server = _Server(
+        row: _row(role: 'admin', verification: 'approved'),
+        linkRequests: [
+          {
+            'id': 10,
+            'profileId': _uid,
+            'maatramId': 'MAA0012',
+            'status': 'pending',
+            'linkMethod': 'id_card_upload',
+            'idDocPath': '$_uid/link_10.pdf',
+            'note': '',
+            'requestedAt': 'today',
+            'revision': 1,
+            'profileName': 'Asha Kumar',
+            'profileEmail': 'asha@example.com',
+            'profileVerification': 'approved',
+            'volunteerName': 'Asha Kumar',
+            'volunteerType': 'Student',
+            'volunteerLocation': 'Chennai',
+          },
+          {
+            'id': 11,
+            'profileId': _uid,
+            'maatramId': 'MAA0099',
+            'status': 'conflicting',
+            'linkMethod': 'id_card_upload',
+            'idDocPath': '$_uid/link_11.pdf',
+            'note': 'Conflicts with existing verified link.',
+            'requestedAt': 'today',
+            'revision': 1,
+            'profileName': 'Ravi M',
+            'profileEmail': 'ravi@example.com',
+            'profileVerification': 'approved',
+            'volunteerName': 'Ravi M',
+            'volunteerType': 'Alumni',
+            'volunteerLocation': 'Coimbatore',
+          },
+        ],
+      );
+      await t.runAsync(
+        () => server.store.signIn(
+          'asha@example.com',
+          'right-password',
+        ),
+      );
+      AuthStore.I = server.store;
+      await open(t, '/admin/signups');
+
+      expect(find.text('Identity Links'), findsOneWidget);
+      expect(find.textContaining('MAA0012 · Asha Kumar'), findsOneWidget);
+      expect(find.textContaining('MAA0099 · Ravi M'), findsOneWidget);
+
+      // Approve first pending request (MAA0012) — index 0 is the pending profile card
+      await t.ensureVisible(find.text('Approve').at(1));
+      await t.tap(find.text('Approve').at(1));
+      await t.pump();
+      await t.tap(find.byType(Checkbox));
+      await t.pump();
+      await t.tap(find.text('Confirm & Approve'));
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(milliseconds: 200));
+
+      final reviewReq = server.log.singleWhere(
+        (q) => q.url.path.endsWith('/rpc/admin_review_volunteer_link'),
+      );
+      final reviewBody = jsonDecode(reviewReq.body) as Map<String, dynamic>;
+      expect(reviewBody['expected_revision'], 1);
+      expect(reviewBody['confirmed_identity'], isTrue);
+      expect(reviewBody['approve'], isTrue);
+      expect(find.text('Revoke Verified Link'), findsOneWidget);
+
+      // Reject the conflicting request (MAA0099)
+      await t.ensureVisible(find.text('Reject').last);
+      await t.tap(find.text('Reject').last);
+      await t.pump();
+      await t.enterText(
+        find.byType(TextField).last,
+        'Conflict resolved in favor of verified owner',
+      );
+      await t.tap(find.text('Reject').last);
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(milliseconds: 200));
+      expect(find.text('Rejected'), findsOneWidget);
+
+      // Revoke the newly approved link with a mandatory reason
+      await t.ensureVisible(find.text('Revoke Verified Link'));
+      await t.tap(find.text('Revoke Verified Link'));
+      await t.pump();
+      await t.enterText(find.byType(TextField).last, 'Wrong ID attached');
+      await t.tap(find.text('Revoke'));
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(milliseconds: 200));
+
+      final revokeReq = server.log.singleWhere(
+        (q) => q.url.path.endsWith('/rpc/admin_revoke_volunteer_link'),
+      );
+      final revokeBody = jsonDecode(revokeReq.body) as Map<String, dynamic>;
+      expect(revokeBody['expected_revision'], 2);
+      expect(revokeBody['reason'], 'Wrong ID attached');
+      expect(find.text('Revoked'), findsOneWidget);
+
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 30));
+    },
+  );
 }

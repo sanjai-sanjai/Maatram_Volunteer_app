@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/backend/live.dart';
 import '../../core/routing/nav.dart';
 import '../../core/state/admin_state.dart';
 import '../../shared/icons/lucide.dart';
@@ -294,13 +295,15 @@ class _PublishedScreenState extends State<PublishedScreen> {
           icon: 'Megaphone',
           minHeight: 54,
           fontSize: 15,
-          onTap: () {
-            admin.resetDraft();
-            navTo(
-              context,
-              '/admin/pulse/targeting?event=${Uri.encodeQueryComponent(ev.id)}',
-            );
-          },
+          onTap: Live.on && ev.id.isEmpty
+              ? null
+              : () {
+                  admin.resetDraft();
+                  navTo(
+                    context,
+                    '/admin/pulse/targeting?event=${Uri.encodeQueryComponent(ev.id)}',
+                  );
+                },
         ),
       ],
     );

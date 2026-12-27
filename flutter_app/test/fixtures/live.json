@@ -517,7 +517,8 @@
       "trending": true,
       "registered": 2,
       "description": "Plant today for a greener tomorrow.",
-      "fullLocation": "Chembarambakkam Lake Bund, Chennai, Tamil Nadu"
+      "fullLocation": "Chembarambakkam Lake Bund, Chennai, Tamil Nadu",
+      "targetCity": "Chennai"
      },
      {
       "id": "physical-verification",
@@ -566,7 +567,8 @@
       "trending": false,
       "registered": 2,
       "description": "Help the Maatram team verify and support our students.",
-      "fullLocation": "Gandhipuram, Coimbatore, Tamil Nadu"
+      "fullLocation": "Gandhipuram, Coimbatore, Tamil Nadu",
+      "targetCity": ""
      },
      {
       "id": "campus-cleanup",
@@ -1658,7 +1660,8 @@
       "trending": true,
       "registered": 2,
       "description": "Plant today for a greener tomorrow.",
-      "fullLocation": "Chembarambakkam Lake Bund, Chennai, Tamil Nadu"
+      "fullLocation": "Chembarambakkam Lake Bund, Chennai, Tamil Nadu",
+      "targetCity": "Chennai"
      },
      {
       "id": "physical-verification",
@@ -1707,7 +1710,8 @@
       "trending": false,
       "registered": 2,
       "description": "Help the Maatram team verify and support our students.",
-      "fullLocation": "Gandhipuram, Coimbatore, Tamil Nadu"
+      "fullLocation": "Gandhipuram, Coimbatore, Tamil Nadu",
+      "targetCity": ""
      },
      {
       "id": "campus-cleanup",
@@ -2082,7 +2086,8 @@
       "trending": true,
       "registered": 2,
       "description": "Plant today for a greener tomorrow.",
-      "fullLocation": "Chembarambakkam Lake Bund, Chennai, Tamil Nadu"
+      "fullLocation": "Chembarambakkam Lake Bund, Chennai, Tamil Nadu",
+      "targetCity": "Chennai"
      },
      {
       "id": "physical-verification",
@@ -2131,7 +2136,8 @@
       "trending": false,
       "registered": 2,
       "description": "Help the Maatram team verify and support our students.",
-      "fullLocation": "Gandhipuram, Coimbatore, Tamil Nadu"
+      "fullLocation": "Gandhipuram, Coimbatore, Tamil Nadu",
+      "targetCity": ""
      },
      {
       "id": "campus-cleanup",
@@ -2897,6 +2903,20 @@
      }
     ]
    },
+   "admin_volunteer_cities": {
+    "cities": [
+     "Chennai",
+     "Coimbatore",
+     "Madurai",
+     "Salem",
+     "Tiruchirappalli"
+    ],
+    "aliases": {
+     "cbe": "Coimbatore",
+     "madras": "Chennai",
+     "trichy": "Tiruchirappalli"
+    }
+   },
    "admin_audience": {
     "audienceTiers": [
      {
@@ -3267,7 +3287,8 @@
     "passes": {},
     "progress": {},
     "achievements": {}
-   }
+   },
+   "admin_volunteer_link_requests": []
   }
  }
 }
