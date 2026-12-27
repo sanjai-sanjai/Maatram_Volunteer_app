@@ -73,6 +73,8 @@ flutter test
 | Web | `flutter build web --release --no-web-resources-cdn` | `build/web/` (static files, any host) |
 | iPhone | `flutter build ipa` (needs a Mac with Xcode and an Apple developer account) | `build/ios/ipa/` |
 
+Vercel builds the web app on every push, using `vercel.json` in the repo root. It pins the Flutter version; raise it there when you upgrade Flutter.
+
 More detail: [flutter_app/README.md](flutter_app/README.md) and `flutter_app/docs/`.
 The 3D game: [flutter_app/game_engine/README.md](flutter_app/game_engine/README.md) (build, tests, adding a game)
 and its `docs/` folder (licences, reference audit, test report).
