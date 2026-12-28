@@ -120,3 +120,91 @@ Future<(double, double)> locateEvent(String place) async {
     'This location was not found on the map. Check the spelling, or add the city and state.',
   );
 }
+
+// ------------------------------------------------------------ targeting city
+
+enum CityMatchStatus { matched, ambiguous, unmatched }
+
+/// Result of resolving a free-text event address against dynamic volunteer cities.
+class CityMatch {
+  const CityMatch._(this.status, {this.city, this.candidates = const []});
+
+  const CityMatch.matched(String city)
+    : this._(CityMatchStatus.matched, city: city, candidates: const []);
+
+  const CityMatch.ambiguous(List<String> candidates)
+    : this._(CityMatchStatus.ambiguous, candidates: candidates);
+
+  const CityMatch.unmatched() : this._(CityMatchStatus.unmatched);
+
+  final CityMatchStatus status;
+  final String? city;
+  final List<String> candidates;
+}
+
+/// Normalizes case, whitespace and trailing punctuation for city comparisons.
+String normalizeCityText(String raw) => raw
+    .trim()
+    .replaceAll(RegExp(r'[\s,.;:]+$'), '')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .toLowerCase();
+
+/// Matches a full event address to distinct cities from `public.volunteers`
+/// using server-supplied [aliases]. Never hardcodes cities and never guesses
+/// when no city matches or multiple cities match.
+CityMatch resolveTargetingCity(
+  String fullAddress, {
+  required List<String> availableCities,
+  Map<String, String> aliases = const {},
+}) {
+  final cleaned = normalizeCityText(fullAddress);
+  if (cleaned.isEmpty || availableCities.isEmpty) {
+    return const CityMatch.unmatched();
+  }
+
+  // Only keep aliases whose canonical target exists in the dynamic city list.
+  final canonicalByKey = <String, String>{};
+  for (final rawCity in availableCities) {
+    final k = normalizeCityText(rawCity);
+    if (k.isNotEmpty) canonicalByKey.putIfAbsent(k, () => rawCity.trim());
+  }
+  final termToCanonical = <String, String>{...canonicalByKey};
+  for (final entry in aliases.entries) {
+    final aliasKey = normalizeCityText(entry.key);
+    final targetKey = normalizeCityText(entry.value);
+    final canonical = canonicalByKey[targetKey];
+    if (aliasKey.isNotEmpty && canonical != null) {
+      termToCanonical[aliasKey] = canonical;
+    }
+  }
+
+  // 1) Exact comma-separated segment matches first (highest precision).
+  final segmentMatches = <String>{};
+  for (final seg in fullAddress.split(',')) {
+    final k = normalizeCityText(seg);
+    final hit = termToCanonical[k];
+    if (hit != null) segmentMatches.add(hit);
+  }
+  if (segmentMatches.length == 1) {
+    return CityMatch.matched(segmentMatches.first);
+  }
+  if (segmentMatches.length > 1) {
+    return CityMatch.ambiguous(segmentMatches.toList()..sort());
+  }
+
+  // 2) Word-boundary matches across the normalized full address.
+  final boundaryMatches = <String>{};
+  for (final entry in termToCanonical.entries) {
+    final re = RegExp(
+      r'(?<![a-z0-9])' + RegExp.escape(entry.key) + r'(?![a-z0-9])',
+    );
+    if (re.hasMatch(cleaned)) boundaryMatches.add(entry.value);
+  }
+  if (boundaryMatches.length == 1) {
+    return CityMatch.matched(boundaryMatches.first);
+  }
+  if (boundaryMatches.length > 1) {
+    return CityMatch.ambiguous(boundaryMatches.toList()..sort());
+  }
+  return const CityMatch.unmatched();
+}

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'core/routing/router.dart';
+import 'core/services/push_service.dart';
 import 'core/state/admin_state.dart';
 import 'core/state/maatram_state.dart';
 import 'core/theme/tokens.dart';
@@ -17,7 +18,8 @@ class MaatramApp extends StatefulWidget {
 
 class _MaatramAppState extends State<MaatramApp> {
   late final GoRouter _router = buildRouter(
-    initialLocation: widget.initialLocation,
+    initialLocation:
+        PushService.I.consumePendingRoute() ?? widget.initialLocation,
   );
 
   @override
@@ -37,6 +39,7 @@ class _MaatramAppState extends State<MaatramApp> {
       ],
       child: MaterialApp.router(
         title: 'Maatram Volunteer Quest',
+        scaffoldMessengerKey: PushService.I.messengerKey,
         debugShowCheckedModeBanner: false,
         routerConfig: _router,
         scrollBehavior: const MaatramScrollBehavior(),

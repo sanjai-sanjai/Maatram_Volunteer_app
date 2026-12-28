@@ -40,6 +40,75 @@ class SessionStore extends ChangeNotifier {
   }
 }
 
+class VolunteerNotification {
+  const VolunteerNotification({
+    required this.id,
+    required this.text,
+    this.link,
+    this.eventId,
+    this.tier,
+    this.read = false,
+    this.time = '',
+  });
+
+  final String id;
+  final String text;
+  final String? link;
+  final String? eventId;
+  final int? tier;
+  final bool read;
+  final String time;
+
+  VolunteerNotification copyWith({
+    bool? read,
+    String? eventId,
+    int? tier,
+    String? time,
+  }) => VolunteerNotification(
+    id: id,
+    text: text,
+    link: link,
+    eventId: eventId ?? this.eventId,
+    tier: tier ?? this.tier,
+    read: read ?? this.read,
+    time: time ?? this.time,
+  );
+
+  static String? eventIdFromLink(String? link) {
+    if (link == null || link.isEmpty) return null;
+    final uri = Uri.tryParse(link);
+    final segs = uri?.pathSegments ?? const <String>[];
+    final idx = segs.indexOf('opportunities');
+    if (idx != -1 && idx + 1 < segs.length && segs[idx + 1].isNotEmpty) {
+      return segs[idx + 1];
+    }
+    return null;
+  }
+
+  static VolunteerNotification? fromJson(Json row) {
+    final id = row['id']?.toString().trim() ?? '';
+    final text = row['text']?.toString() ?? '';
+    if (id.isEmpty || text.isEmpty) return null;
+    final link = row['link']?.toString();
+    final rawEventId = row['event_id']?.toString().trim();
+    final eventId = (rawEventId != null && rawEventId.isNotEmpty)
+        ? rawEventId
+        : eventIdFromLink(link);
+    final tier = (row['tier'] as num?)?.toInt();
+    final time =
+        row['time']?.toString() ?? row['created_at']?.toString() ?? '';
+    return VolunteerNotification(
+      id: id,
+      text: text,
+      link: (link != null && link.isNotEmpty) ? link : null,
+      eventId: eventId,
+      tier: tier,
+      read: row['read'] == true,
+      time: time,
+    );
+  }
+}
+
 enum MessageKind { text, poll, proof, file, voice, image }
 
 class ChatMessage {
@@ -85,12 +154,31 @@ class MaatramState extends ChangeNotifier {
   int credits = 0;
   final List<String> promoted = [];
 
+  /// Volunteer notifications (deduplicated by notification ID).
+  final List<VolunteerNotification> notifications = [];
+  bool notificationsLoading = false;
+  String? notificationsError;
+  bool _hasLoadedNotifications = false;
+  final Set<String> _demoReadNotificationIds = {};
+
+  static List<VolunteerNotification> _dedupeNotifications(
+    Iterable<VolunteerNotification> items,
+  ) {
+    final seen = <String>{};
+    final out = <VolunteerNotification>[];
+    for (final item in items) {
+      if (seen.add(item.id)) out.add(item);
+    }
+    return out;
+  }
+
   void _sync() {
     joined.clear();
     waitlisted.clear();
     promoted.clear();
     attendedEvents.clear();
     freedSlots.clear();
+    final prevById = {for (final n in notifications) n.id: n};
     if (Live.on) {
       for (final MapEntry(:key, :value)
           in (_live.snapshot['registrations'] as Json).entries) {
@@ -98,8 +186,105 @@ class MaatramState extends ChangeNotifier {
         if (value['promoted'] == true) promoted.add(key);
       }
       attendedEvents.addAll((_live.snapshot['attended'] as List).cast());
+      if (_hasLoadedNotifications) {
+        loadNotifications(silent: true);
+      } else {
+        notifications.clear();
+        final snapNotes = <VolunteerNotification>[];
+        for (final row in jsonList(_live.snapshot['notifications'])) {
+          final parsed = VolunteerNotification.fromJson(row);
+          if (parsed == null) continue;
+          final prev = prevById[parsed.id];
+          snapNotes.add(
+            prev == null
+                ? parsed
+                : parsed.copyWith(
+                    eventId: parsed.eventId ?? prev.eventId,
+                    tier: parsed.tier ?? prev.tier,
+                    time: parsed.time.isNotEmpty ? parsed.time : prev.time,
+                  ),
+          );
+        }
+        notifications.addAll(_dedupeNotifications(snapNotes));
+      }
+    } else {
+      _hasLoadedNotifications = false;
+      notifications.clear();
+      final demoNotes =
+          (MockData.I.mock['mockNotifications'] as List?)?.cast<String>() ??
+          const <String>[];
+      for (var i = 0; i < demoNotes.length; i++) {
+        final id = 'demo-$i';
+        notifications.add(
+          VolunteerNotification(
+            id: id,
+            text: demoNotes[i],
+            read: _demoReadNotificationIds.contains(id),
+            time: 'Demo',
+          ),
+        );
+      }
     }
     credits = (MockData.I.fairTurn['myCredits'] as num).toInt();
+    notifyListeners();
+  }
+
+  int get unreadNotificationCount =>
+      notifications.where((n) => !n.read).length;
+
+  /// Loads the authenticated volunteer's notifications from Supabase (RLS-scoped)
+  /// while preserving `id`, `event_id`, `tier`, `read`, `time`, and `link`.
+  Future<void> loadNotifications({bool silent = false}) async {
+    if (!Live.on) {
+      _sync();
+      return;
+    }
+    if (!silent) {
+      notificationsLoading = true;
+      notificationsError = null;
+      notifyListeners();
+    }
+    try {
+      final rows = await _live.db
+          .from('notifications')
+          .select('id, text, link, read, created_at, event_id, tier')
+          .order('id', ascending: false)
+          .limit(50);
+      final parsed = <VolunteerNotification>[];
+      for (final row in (rows as List)) {
+        if (row is Map) {
+          final item = VolunteerNotification.fromJson(
+            Map<String, dynamic>.from(row),
+          );
+          if (item != null) parsed.add(item);
+        }
+      }
+      notifications
+        ..clear()
+        ..addAll(_dedupeNotifications(parsed));
+      _hasLoadedNotifications = true;
+      notificationsError = null;
+    } catch (e) {
+      notificationsError = e.toString();
+    } finally {
+      notificationsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    if (unreadNotificationCount == 0) return;
+    if (!Live.on) {
+      for (final n in notifications) {
+        _demoReadNotificationIds.add(n.id);
+      }
+      _sync();
+      return;
+    }
+    await _live.change('mark_notifications_read');
+    for (var i = 0; i < notifications.length; i++) {
+      notifications[i] = notifications[i].copyWith(read: true);
+    }
     notifyListeners();
   }
 

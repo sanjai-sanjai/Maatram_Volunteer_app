@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../backend/auth_store.dart';
 import '../backend/community_feed.dart' show readCaptured;
@@ -24,6 +25,7 @@ class EventDraft {
     required this.type,
     required this.name,
     required this.location,
+    this.targetCity = '',
     required this.volunteers,
     required this.rawDescription,
     required this.description,
@@ -48,6 +50,7 @@ class EventDraft {
       type: 'School Visits',
       name: '',
       location: '',
+      targetCity: '',
       volunteers: 20,
       rawDescription: '',
       description: '',
@@ -58,11 +61,7 @@ class EventDraft {
       purpose: '',
       responsibilities: '',
       preparation: '',
-      schedule: [
-        ScheduleItem('', 'Reporting & Briefing'),
-        ScheduleItem('', 'Main Activity'),
-        ScheduleItem('', 'Wrap-up'),
-      ],
+      schedule: [],
       contactName: '${me['name'] ?? ''}',
       contactRole: 'Event Coordinator',
       phone: '${me['phone'] ?? ''}',
@@ -101,6 +100,7 @@ class EventDraft {
   String type,
       name,
       location,
+      targetCity,
       rawDescription,
       description,
       date,
@@ -129,6 +129,7 @@ class AdminEvent {
     required this.date,
     required this.location,
     required this.fullLocation,
+    this.targetCity = '',
     required this.time,
     required this.registered,
     required this.needed,
@@ -145,6 +146,7 @@ class AdminEvent {
     date: j['date'] as String,
     location: j['location'] as String,
     fullLocation: j['fullLocation'] as String,
+    targetCity: (j['targetCity'] as String?) ?? '',
     time: j['time'] as String,
     registered: (j['registered'] as num).toInt(),
     needed: (j['needed'] as num).toInt(),
@@ -160,6 +162,7 @@ class AdminEvent {
       date,
       location,
       fullLocation,
+      targetCity,
       time,
       image,
       description;
@@ -168,15 +171,30 @@ class AdminEvent {
 }
 
 class SentBroadcast {
-  const SentBroadcast(this.eventId, this.tier, this.count, [this.delivered]);
+  const SentBroadcast(
+    this.eventId,
+    this.tier,
+    this.count, [
+    this.delivered,
+    this.eligible,
+    this.reachable,
+    this.alreadyDelivered,
+    this.undelivered,
+  ]);
   final String eventId;
   final int tier;
 
   /// Volunteers in the chosen tier.
   final int count;
 
-  /// How many of them have signed in and so received it (real accounts only).
+  /// How many verified accounts received a new notification in this send.
   final int? delivered;
+
+  /// Dynamic breakdown from migration 0010.
+  final int? eligible;
+  final int? reachable;
+  final int? alreadyDelivered;
+  final int? undelivered;
 }
 
 /// Shown for a wrong link, or when there are no events yet.
@@ -217,6 +235,13 @@ class AdminState extends ChangeNotifier {
       _sent.clear();
       _published = null;
       _publishedId = null;
+      _citiesLoaded = false;
+      _citiesUnavailable = false;
+      _citiesError = null;
+      _secureBroadcastAvailable = false;
+      _broadcastSending = false;
+      _volunteerCities = const [];
+      _cityAliases = const {};
     }
     _audience.clear();
     notifyListeners();
@@ -241,27 +266,166 @@ class AdminState extends ChangeNotifier {
 
   List<SentBroadcast> get sent => _live
       ? [
+          ..._sent,
           for (final b in jsonList(Live.I.admin['broadcasts']))
-            SentBroadcast(
-              b['eventId'] as String,
-              (b['tier'] as num).toInt(),
-              (b['matched'] as num).toInt(),
-              (b['delivered'] as num).toInt(),
-            ),
+            if (!_sent.any(
+              (s) =>
+                  s.eventId == b['eventId'] &&
+                  s.tier == (b['tier'] as num).toInt(),
+            ))
+              SentBroadcast(
+                b['eventId'] as String,
+                (b['tier'] as num).toInt(),
+                (b['matched'] as num).toInt(),
+                (b['delivered'] as num).toInt(),
+                (b['eligible'] as num?)?.toInt(),
+                (b['reachable'] as num?)?.toInt(),
+                (b['alreadyDelivered'] as num?)?.toInt(),
+                (b['undelivered'] as num?)?.toInt(),
+              ),
         ]
       : _sent;
+
+  // --------------------------------------------------------------- volunteer cities
+
+  List<String> _volunteerCities = const [];
+  Map<String, String> _cityAliases = const {};
+  bool _citiesLoaded = false;
+  bool _citiesUnavailable = false;
+  bool _citiesLoading = false;
+  String? _citiesError;
+
+  /// Distinct normalized cities from `public.volunteers` (live mode only).
+  List<String> get volunteerCities => _volunteerCities;
+  Map<String, String> get cityAliases => _cityAliases;
+  bool get citiesLoaded => _citiesLoaded;
+  bool get citiesLoading => _citiesLoading;
+  bool get citiesUnavailable => _citiesUnavailable;
+  String? get citiesError => _citiesError;
+
+  Future<void> loadVolunteerCities({bool force = false}) async {
+    if (!_live || _citiesLoading || (_citiesLoaded && !force)) return;
+    _citiesLoading = true;
+    _citiesError = null;
+    notifyListeners();
+    try {
+      final raw = await Live.I.call('admin_volunteer_cities');
+      if (raw is! Map) {
+        _citiesLoaded = false;
+        _citiesError = 'Could not load volunteer cities. Please retry.';
+        return;
+      }
+      final r = raw.cast<String, dynamic>();
+      _volunteerCities = [
+        for (final c in (r['cities'] as List? ?? const []))
+          if ('$c'.trim().isNotEmpty) '$c'.trim(),
+      ];
+      _cityAliases = {
+        for (final e in ((r['aliases'] as Map?) ?? const {}).entries)
+          '${e.key}': '${e.value}',
+      };
+      _citiesLoaded = true;
+      _citiesUnavailable = false;
+      _citiesError = _volunteerCities.isEmpty
+          ? 'No volunteer cities were returned from Supabase.'
+          : null;
+      if (draft.location.trim().isNotEmpty && draft.targetCity.trim().isEmpty) {
+        final m = matchTargetingCity(draft.location);
+        if (m.status == CityMatchStatus.matched) draft.targetCity = m.city!;
+      }
+    } on PostgrestException catch (e) {
+      _citiesLoaded = false;
+      _citiesUnavailable = e.code == 'PGRST202';
+      _citiesError = 'Could not load volunteer cities (${e.message}).';
+      debugPrint('Volunteer cities not loaded: $e');
+    } catch (e) {
+      _citiesLoaded = false;
+      _citiesError = 'Could not load volunteer cities. Please retry.';
+      debugPrint('Volunteer cities not loaded: $e');
+    } finally {
+      _citiesLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Resolves [address] against loaded volunteer cities using server aliases.
+  CityMatch matchTargetingCity(String address) => resolveTargetingCity(
+    address,
+    availableCities: _volunteerCities,
+    aliases: _cityAliases,
+  );
+
+  /// Whether [ev] is ready to broadcast with a valid dynamic targeting city.
+  /// Fails closed in live mode if cities failed to load or are empty.
+  bool hasValidTargetCity(AdminEvent ev) {
+    if (!_live) return true;
+    if (!_citiesLoaded || _volunteerCities.isEmpty) return false;
+    final key = normalizeCityText(ev.targetCity);
+    if (key.isEmpty) return false;
+    return _volunteerCities.any((c) => normalizeCityText(c) == key);
+  }
+
+  /// Assigns a validated targeting city to an existing event and invalidates
+  /// any cached audience breakdown for that event.
+  Future<void> setEventTargetCity(String eventId, String city) async {
+    if (!_live) return;
+    if (eventId.trim().isEmpty || city.trim().isEmpty) {
+      throw const FormatException('Select a valid event and targeting city.');
+    }
+    _audience.remove(eventId);
+    await Live.I.change('admin_set_event_target_city', {
+      'event_id': eventId,
+      'target_city': city.trim(),
+    });
+  }
+
+  /// Updates [draft.location] while keeping [draft.targetCity] in sync.
+  void setLocation(String address) {
+    draft.location = address;
+    if (_live && _citiesLoaded && _volunteerCities.isNotEmpty) {
+      final m = matchTargetingCity(address);
+      draft.targetCity = m.status == CityMatchStatus.matched ? m.city! : '';
+    } else {
+      draft.targetCity = '';
+    }
+    notifyListeners();
+  }
 
   // --------------------------------------------------------------- audience
 
   final _audience = <String, Json>{};
+  bool _secureBroadcastAvailable = false;
+  bool _broadcastSending = false;
+
+  bool get secureBroadcastAvailable => _secureBroadcastAvailable;
+  bool get broadcastSending => _broadcastSending;
+
+  Future<void> loadBroadcastCapabilities() async {
+    if (!_live) {
+      _secureBroadcastAvailable = false;
+      return;
+    }
+    try {
+      final raw = await Live.I.call('admin_broadcast_capabilities', const {});
+      _secureBroadcastAvailable =
+          raw is Map && raw['secureTierBroadcast'] == true;
+    } catch (_) {
+      _secureBroadcastAvailable = false;
+    }
+    notifyListeners();
+  }
 
   /// Who an announcement about this event would reach, worked out from the
   /// student list. Null until [loadAudience] finishes.
   Json? audienceOf(String eventId) =>
       _live ? _audience[eventId] : MockData.I.admin;
 
-  Future<void> loadAudience(String eventId) async {
-    if (!_live || _audience.containsKey(eventId)) return;
+  Future<void> loadAudience(String eventId, {bool force = false}) async {
+    if (!_live ||
+        eventId.trim().isEmpty ||
+        (!force && _audience.containsKey(eventId))) {
+      return;
+    }
     _audience[eventId] =
         await Live.I.call('admin_audience', {'event_id': eventId}) as Json;
     notifyListeners();
@@ -279,18 +443,64 @@ class AdminState extends ChangeNotifier {
       notifyListeners();
       return s;
     }
-    final r =
-        await Live.I.change('admin_send_broadcast', {
-              'event_id': eventId,
-              'tier': tier,
-            })
-            as Json;
-    return SentBroadcast(
-      eventId,
-      tier,
-      (r['matched'] as num).toInt(),
-      (r['delivered'] as num).toInt(),
-    );
+    if (eventId.trim().isEmpty) {
+      throw const FormatException('Select a valid event before broadcasting.');
+    }
+    if (tier < 1 || tier > 3) {
+      throw const FormatException('Select Tier 1, Tier 2, or Tier 3.');
+    }
+    if (_broadcastSending) {
+      throw const FormatException('Announcement is already being sent.');
+    }
+    if (!_citiesLoaded) await loadVolunteerCities();
+    if (!hasValidTargetCity(eventById(eventId))) {
+      throw const FormatException(
+        'Set a valid targeting city for this event before broadcasting.',
+      );
+    }
+    _broadcastSending = true;
+    notifyListeners();
+    try {
+      final r =
+          await Live.I.change('admin_send_broadcast', {
+                'event_id': eventId,
+                'tier': tier,
+              })
+              as Json;
+      final matched = (r['matched'] as num).toInt();
+      final delivered = (r['delivered'] as num).toInt();
+      final eligible = (r['eligible'] as num?)?.toInt() ?? matched;
+      final reachable = (r['reachable'] as num?)?.toInt();
+      final alreadyDelivered = (r['alreadyDelivered'] as num?)?.toInt();
+      final undelivered = (r['undelivered'] as num?)?.toInt();
+      if (delivered > 0) {
+        try {
+          await Live.I.db.functions.invoke(
+            'send-tier-fcm',
+            body: {'eventId': eventId, 'tier': tier},
+          );
+        } catch (_) {
+          // Server-side FCM delivery is best-effort and never blocks the
+          // already-recorded in-app broadcast & delivery ledger.
+        }
+      }
+      final sent = SentBroadcast(
+        eventId,
+        tier,
+        matched,
+        delivered,
+        eligible,
+        reachable,
+        alreadyDelivered,
+        undelivered,
+      );
+      _sent.removeWhere((s) => s.eventId == eventId && s.tier == tier);
+      _sent.add(sent);
+      return sent;
+    } finally {
+      _broadcastSending = false;
+      notifyListeners();
+    }
   }
 
   /// `update(patch)` — mutate the draft then notify.
@@ -310,6 +520,20 @@ class AdminState extends ChangeNotifier {
     if (!_live) {
       _publishSample(d);
       return;
+    }
+    if (!_citiesLoaded) await loadVolunteerCities();
+    if (!_citiesLoaded || _volunteerCities.isEmpty) {
+      throw const FormatException(
+        'Volunteer cities could not be loaded. Retry loading cities before publishing.',
+      );
+    }
+    if (d.targetCity.trim().isEmpty ||
+        !_volunteerCities.any(
+          (c) => normalizeCityText(c) == normalizeCityText(d.targetCity),
+        )) {
+      throw const FormatException(
+        'Confirm a valid targeting city before publishing.',
+      );
     }
     final span = parseEventSpan(d.date, d.time);
     if (span == null) {
@@ -335,6 +559,8 @@ class AdminState extends ChangeNotifier {
                 'category': d.type,
                 'description': d.description.trim(),
                 'location': d.location.trim(),
+                if (d.targetCity.trim().isNotEmpty)
+                  'targetCity': d.targetCity.trim(),
                 'lat': at.$1,
                 'lng': at.$2,
                 'startsAt': span.$1.toIso8601String(),
@@ -348,7 +574,8 @@ class AdminState extends ChangeNotifier {
                   'preparation': d.preparation.trim(),
                   'schedule': [
                     for (final s in d.schedule)
-                      {'time': s.time.trim(), 'label': s.label.trim()},
+                      if (s.time.trim().isNotEmpty && s.label.trim().isNotEmpty)
+                        {'time': s.time.trim(), 'label': s.label.trim()},
                   ],
                   'contactName': d.contactName.trim(),
                   'contactRole': d.contactRole.trim(),
@@ -416,18 +643,38 @@ int recipientsFor(Json? audience, int tier) {
   return 0;
 }
 
+int linkedAccountsFor(Json? audience, int tier) {
+  for (final t in jsonList(audience?['audienceTiers'])) {
+    if (t['tier'] == tier) return (t['reachable'] as num?)?.toInt() ?? 0;
+  }
+  return 0;
+}
+
+/// Recommends Tier 1 when it has eligible volunteers; otherwise the next
+/// non-empty tier (Tier 2, then Tier 3). Falls back to 1 when all are empty.
+int recommendedTier(Json? audience) {
+  for (final tier in const [1, 2, 3]) {
+    if (recipientsFor(audience, tier) > 0) return tier;
+  }
+  return 1;
+}
+
 int fillPercent(num registered, num needed) =>
     needed > 0 ? (registered / needed * 100).round() : 0;
 
 typedef FieldErrors = Map<String, String>;
 
-FieldErrors validateDetails(EventDraft d) {
+FieldErrors validateDetails(EventDraft d, {bool requireTargetCity = false}) {
   final e = <String, String>{};
   if (d.type.isEmpty) e['type'] = 'Select an event type.';
   if (d.name.trim().length < 3) {
     e['name'] = 'Enter an event name (at least 3 characters).';
   }
-  if (d.location.trim().isEmpty) e['location'] = 'Enter a location.';
+  if (d.location.trim().isEmpty) {
+    e['location'] = 'Enter a location.';
+  } else if (requireTargetCity && d.targetCity.trim().isEmpty) {
+    e['location'] = 'Confirm the targeting city for this location.';
+  }
   final span = parseEventSpan(d.date, d.time);
   if (parseEventDate(d.date) == null) {
     e['when'] = 'Choose the event date.';
@@ -456,10 +703,6 @@ FieldErrors validateGuide(EventDraft d) {
   }
   if (d.preparation.trim().isEmpty) {
     e['preparation'] = 'List preparation requirements.';
-  }
-  if (d.schedule.isEmpty ||
-      d.schedule.any((s) => s.time.trim().isEmpty || s.label.trim().isEmpty)) {
-    e['schedule'] = 'Complete every schedule row.';
   }
   if (d.contactName.trim().isEmpty) {
     e['contact'] = 'Enter a contact name.';

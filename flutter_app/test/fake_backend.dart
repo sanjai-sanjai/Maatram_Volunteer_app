@@ -69,11 +69,25 @@ class FakeBackend {
       });
     }
     if (path.endsWith('/profiles')) return send(profile);
+    if (path.endsWith('/notifications')) {
+      if (fail['notifications'] != null) {
+        return send({'code': 'P0001', 'message': fail['notifications']}, 400);
+      }
+      final rows = who['notifications_rows'];
+      if (rows != null) return send(rows);
+      final snap = (who['rpc'] as Json?)?['my_snapshot'] as Json?;
+      return send(snap?['notifications'] ?? const []);
+    }
     if (path.contains('/rpc/')) {
       final fn = path.split('/').last;
       calls.add((fn, q.body.isEmpty ? {} : jsonDecode(q.body) as Json));
       if (fail[fn] != null) {
         return send({'code': 'P0001', 'message': fail[fn]}, 400);
+      }
+      if (fn == 'mark_notifications_read' && who['notifications_rows'] is List) {
+        for (final row in who['notifications_rows'] as List) {
+          if (row is Map) row['read'] = true;
+        }
       }
       final rpc = who['rpc'] as Json;
       return rpc.containsKey(fn)

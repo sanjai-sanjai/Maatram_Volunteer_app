@@ -7,6 +7,7 @@ import '../../core/backend/auth_store.dart' show accountError;
 import '../../core/backend/live.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/routing/nav.dart';
+import '../../core/services/event_details.dart' show CityMatchStatus;
 import '../../core/state/admin_state.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/icons/lucide.dart';
@@ -470,7 +471,7 @@ class _PulseScreenState extends State<PulseScreen> {
       minHeight: 40,
       fontSize: 13,
       expand: narrow,
-      onTap: e.status == 'Completed' ? null : () => _go(e.id),
+      onTap: e.status == 'Completed' || e.id.isEmpty ? null : () => _go(e.id),
     );
     final menu = _menu == e.id
         ? Container(
@@ -486,7 +487,8 @@ class _PulseScreenState extends State<PulseScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final (label, action) in [
-                  ('Start broadcasting', () => _go(e.id)),
+                  if (e.status != 'Completed' && e.id.isNotEmpty)
+                    ('Start broadcasting', () => _go(e.id)),
                   (
                     'Track registrations',
                     () => navTo(context, '/admin/manage/events'),
@@ -572,8 +574,12 @@ class PulseTargetingScreen extends StatefulWidget {
 
 class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
   int _tier = 1;
-  bool _sending = false;
+  bool _userPickedTier = false;
+  bool _savingCity = false;
+  bool _changingCity = false;
+  String? _selectedCity;
   String _error = '';
+  bool _sending = false;
 
   @override
   void initState() {
@@ -581,26 +587,99 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
-  Future<void> _load() async {
+  @override
+  void didUpdateWidget(covariant PulseTargetingScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.eventId != widget.eventId) {
+      _tier = 1;
+      _userPickedTier = false;
+      _changingCity = false;
+      _selectedCity = null;
+      _error = '';
+      WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    }
+  }
+
+  Future<void> _load({bool forceAudience = false}) async {
+    final admin = context.read<AdminState>();
+    if (Live.on &&
+        (widget.eventId.trim().isEmpty ||
+            admin.eventById(widget.eventId).id.isEmpty)) {
+      return;
+    }
     if (_error.isNotEmpty) setState(() => _error = '');
     try {
-      await context.read<AdminState>().loadAudience(widget.eventId);
+      if (Live.on) {
+        await Future.wait([
+          admin.loadVolunteerCities(),
+          admin.loadBroadcastCapabilities(),
+        ]);
+      }
+      if (!mounted) return;
+      final ev = admin.eventById(widget.eventId);
+      if (!Live.on || admin.hasValidTargetCity(ev)) {
+        await admin.loadAudience(widget.eventId, force: forceAudience);
+        if (!mounted) return;
+        final aud = admin.audienceOf(ev.id);
+        if (aud != null && !_userPickedTier) {
+          setState(() => _tier = recommendedTier(aud));
+        }
+      }
     } catch (e) {
       if (mounted) setState(() => _error = accountError(e));
     }
   }
 
-  Future<void> _send(AdminEvent ev) async {
+  Future<void> _saveCity(AdminEvent ev, String city) async {
+    if (city.isEmpty || _savingCity) return;
+    setState(() => _savingCity = true);
+    final ok = await attempt(
+      context,
+      () => context.read<AdminState>().setEventTargetCity(ev.id, city),
+    );
+    if (!mounted) return;
+    setState(() {
+      _savingCity = false;
+      if (ok) {
+        _changingCity = false;
+        _userPickedTier = false;
+      }
+    });
+    if (ok) await _load(forceAudience: true);
+  }
+
+  Future<void> _send(AdminEvent ev, {int reachable = 0}) async {
+    final admin = context.read<AdminState>();
     if (Live.on) {
-      if (_sending) return;
-      setState(() => _sending = true);
-      final ok = await attempt(
-        context,
-        () => context.read<AdminState>().broadcast(ev.id, _tier),
-      );
-      if (!mounted) return;
-      setState(() => _sending = false);
-      if (!ok) return;
+      if (!admin.secureBroadcastAvailable ||
+          _sending ||
+          admin.broadcastSending) {
+        return;
+      }
+      if (reachable == 0) {
+        setState(
+          () => _error =
+              'No approved linked volunteer accounts are reachable in Tier $_tier.',
+        );
+        return;
+      }
+      setState(() {
+        _sending = true;
+        _error = '';
+      });
+      try {
+        await admin.broadcast(ev.id, _tier);
+        if (!mounted) return;
+        navReplace(
+          context,
+          '/admin/pulse/success?event=${Uri.encodeQueryComponent(ev.id)}&tier=$_tier',
+        );
+      } catch (e) {
+        if (mounted) setState(() => _error = accountError(e));
+      } finally {
+        if (mounted) setState(() => _sending = false);
+      }
+      return;
     }
     navReplace(
       context,
@@ -612,7 +691,66 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
   Widget build(BuildContext context) {
     final admin = context.watch<AdminState>();
     final ev = admin.eventById(widget.eventId);
+    if (Live.on && (widget.eventId.trim().isEmpty || ev.id.isEmpty)) {
+      return AdminFrame(
+        children: [
+          const PageHeader(
+            back: '/admin/pulse',
+            icon: Lucide('Megaphone', size: 26, color: Ad.ink),
+            title: 'Smart Volunteering Announcement',
+            sub: 'Reach the right volunteers, faster and smarter.',
+          ),
+          AdCard(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Event not found',
+                  textAlign: TextAlign.center,
+                  style: adText(17, weight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Select a valid event from Pulse before sending an announcement.',
+                  textAlign: TextAlign.center,
+                  style: adText(14, color: Ad.muted),
+                ),
+                const SizedBox(height: 16),
+                AdButton(
+                  label: 'Back to Pulse',
+                  icon: 'ArrowLeft',
+                  onTap: () => navReplace(context, '/admin/pulse'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     final audience = admin.audienceOf(ev.id);
+    if (Live.on && !admin.hasValidTargetCity(ev) && audience == null) {
+      return AdminFrame(
+        children: [
+          const PageHeader(
+            back: '/admin/pulse',
+            icon: Lucide('Megaphone', size: 26, color: Ad.ink),
+            title: 'Smart Volunteering Announcement',
+            sub: 'Reach the right volunteers, faster and smarter.',
+          ),
+          EventSummaryCard(
+            name: ev.name,
+            category: ev.category,
+            fullLocation: ev.fullLocation,
+            date: ev.date,
+            time: ev.time,
+            needed: ev.needed,
+            image: ev.image,
+          ),
+          _buildMissingCityCard(admin, ev),
+        ],
+      );
+    }
     if (audience == null) {
       return AdminFrame(
         children: [
@@ -641,11 +779,13 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
       );
     }
     final count = recipientsFor(audience, _tier);
-    final m = audience['matchingInsights'] as Json;
-    final reachable = [
-      for (final t in jsonList(audience['audienceTiers']))
-        if (t['tier'] == _tier) t['reachable'],
-    ].first;
+    final total = totalMatches(audience);
+    final recTier = recommendedTier(audience);
+    final m = (audience['matchingInsights'] as Json?) ?? const {};
+    final reachable = linkedAccountsFor(audience, _tier);
+    final targetCityLabel = Live.on
+        ? (ev.targetCity.isNotEmpty ? ev.targetCity : 'Not set')
+        : ev.location;
     final insights = [
       (
         'Location Match',
@@ -753,6 +893,44 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
           needed: ev.needed,
           image: ev.image,
         ),
+        if (Live.on)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              AdChip(
+                'Targeting city: $targetCityLabel',
+                tone: ev.targetCity.isNotEmpty
+                    ? ChipTone.green
+                    : ChipTone.yellow,
+                icon: 'MapPin',
+              ),
+              if (ev.targetCity.isNotEmpty)
+                InkWell(
+                  onTap: () => setState(() {
+                    _changingCity = !_changingCity;
+                    _selectedCity ??= ev.targetCity;
+                  }),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      _changingCity ? 'Cancel' : 'Change city',
+                      style: adText(
+                        12,
+                        weight: FontWeight.w700,
+                        color: Ad.gold,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        if (Live.on && _changingCity)
+          _buildMissingCityCard(admin, ev, editing: true),
         AdCard(
           padding: const EdgeInsets.all(18),
           child: Column(
@@ -870,6 +1048,9 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
                         (t['tier'] as num).toInt(),
                         t['label'] as String,
                         (t['count'] as num).toInt(),
+                        linked: (t['reachable'] as num?)?.toInt(),
+                        recommended:
+                            total > 0 && (t['tier'] as num).toInt() == recTier,
                       ),
                     ],
                   ],
@@ -878,6 +1059,24 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
             ],
           ),
         ),
+        if (total == 0)
+          AdCard(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              'No eligible volunteers found for targeting city "$targetCityLabel".',
+              style: adText(13, weight: FontWeight.w600, color: Ad.navy),
+            ),
+          ),
+        if (Live.on && !admin.hasValidTargetCity(ev))
+          _buildMissingCityCard(admin, ev),
+        if (Live.on && (audience['conflicts'] as num? ?? 0) > 0)
+          AdCard(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              '${audience['conflicts']} duplicate Maatram ID conflict(s) detected and deterministically deduplicated.',
+              style: adText(12, weight: FontWeight.w600, color: Ad.navy),
+            ),
+          ),
         Semantics(
           liveRegion: true,
           child: Container(
@@ -905,11 +1104,14 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
                   child: Text.rich(
                     TextSpan(
                       children: [
-                        const TextSpan(
-                          text: 'You are about to send an announcement to ',
+                        TextSpan(
+                          text: Live.on
+                              ? 'Preview: Tier $_tier includes '
+                              : 'You are about to send an announcement to ',
                         ),
                         TextSpan(
-                          text: '${formatEnIn(count)} volunteers (Tier $_tier)',
+                          text:
+                              '${formatEnIn(count)} eligible volunteers (Tier $_tier)',
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             color: Ad.ink,
@@ -923,12 +1125,17 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
                             color: Ad.ink,
                           ),
                         ),
-                        const TextSpan(text: '.'),
-                        if (reachable != null)
-                          TextSpan(
-                            text:
-                                ' $reachable of them have signed in to the app and will receive it.',
+                        TextSpan(
+                          text: ' · Targeting city: $targetCityLabel.',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: Ad.ink,
                           ),
+                        ),
+                        TextSpan(
+                          text:
+                              ' Approved linked accounts in this tier: ${formatEnIn(reachable)}.',
+                        ),
                       ],
                     ),
                     style: adText(14, color: Ad.navy),
@@ -938,18 +1145,150 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
             ),
           ),
         ),
+        if (Live.on && !admin.secureBroadcastAvailable)
+          Text(
+            'Announcement delivery is disabled until the new tier delivery mechanism is enabled.',
+            textAlign: TextAlign.center,
+            style: adText(12, color: Ad.muted),
+          ),
+        if (Live.on && admin.secureBroadcastAvailable && reachable == 0)
+          Text(
+            'No approved linked volunteer accounts are reachable in Tier $_tier.',
+            textAlign: TextAlign.center,
+            style: adText(12, color: Ad.danger),
+          ),
+        if (_error.isNotEmpty)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEE2E2),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Ad.danger),
+            ),
+            child: Text(
+              _error,
+              textAlign: TextAlign.center,
+              style: adText(13, weight: FontWeight.w600, color: Ad.danger),
+            ),
+          ),
         AdButton(
-          label: _sending ? 'Sending…' : 'Send Announcement',
+          label: Live.on && !admin.secureBroadcastAvailable
+              ? 'Delivery Disabled (Preview Only)'
+              : Live.on && reachable == 0
+              ? 'No Verified Recipients in Tier $_tier'
+              : _sending
+              ? 'Sending Announcement…'
+              : 'Send Announcement',
           icon: 'Send',
           minHeight: 54,
           fontSize: 15,
-          onTap: _sending ? null : () => _send(ev),
+          onTap: (Live.on && (!admin.secureBroadcastAvailable || reachable == 0)) ||
+                  _sending
+              ? null
+              : () => _send(ev, reachable: reachable),
         ),
       ],
     );
   }
 
-  Widget _tierTile(int tier, String label, int count) {
+  Widget _buildMissingCityCard(
+    AdminState admin,
+    AdminEvent ev, {
+    bool editing = false,
+  }) {
+    final suggested = admin.matchTargetingCity(ev.fullLocation);
+    final chosen =
+        _selectedCity ??
+        (ev.targetCity.isNotEmpty
+            ? ev.targetCity
+            : (suggested.status == CityMatchStatus.matched
+                  ? suggested.city
+                  : null));
+    return AdCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            editing ? 'Change targeting city' : 'Targeting city required',
+            style: adText(
+              15,
+              weight: FontWeight.w700,
+              color: editing ? Ad.ink : Ad.danger,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            editing
+                ? 'Select a targeting city to recalculate Tier 1, Tier 2, and Tier 3 counts.'
+                : 'Confirm a targeting city from the volunteer roster to calculate tiers.',
+            style: adText(13, color: Ad.navy),
+          ),
+          if (admin.citiesError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              admin.citiesError!,
+              style: adText(12, color: Ad.danger, weight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            AdButton(
+              label: 'Retry loading cities',
+              icon: 'RefreshCw',
+              primary: false,
+              minHeight: 40,
+              fontSize: 13,
+              onTap: () => admin.loadVolunteerCities(force: true),
+            ),
+          ] else ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: Ad.border),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  isExpanded: true,
+                  value: admin.volunteerCities.contains(chosen) ? chosen : null,
+                  hint: Text(
+                    'Choose targeting city',
+                    style: adText(14, color: Ad.muted),
+                  ),
+                  style: adText(14),
+                  icon: const Lucide('ChevronDown', size: 18, color: Ad.ink),
+                  items: [
+                    for (final c in admin.volunteerCities)
+                      DropdownMenuItem(value: c, child: Text(c)),
+                  ],
+                  onChanged: (v) => setState(() => _selectedCity = v),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            AdButton(
+              label: _savingCity ? 'Saving…' : 'Save Targeting City',
+              icon: 'MapPin',
+              minHeight: 44,
+              fontSize: 14,
+              onTap: _savingCity || chosen == null
+                  ? null
+                  : () => _saveCity(ev, chosen),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _tierTile(
+    int tier,
+    String label,
+    int count, {
+    int? linked,
+    bool recommended = false,
+  }) {
     final on = _tier == tier;
     return Semantics(
       inMutuallyExclusiveGroup: true,
@@ -963,7 +1302,10 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: () => setState(() => _tier = tier),
+          onTap: () => setState(() {
+            _tier = tier;
+            _userPickedTier = true;
+          }),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(
@@ -990,11 +1332,25 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Tier $tier',
-                        style: adText(15, weight: FontWeight.w700),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Tier $tier',
+                            style: adText(15, weight: FontWeight.w700),
+                          ),
+                          if (recommended)
+                            const AdChip('Recommended', tone: ChipTone.yellow),
+                        ],
                       ),
                       Text(label, style: adText(12, color: Ad.navy)),
+                      if (linked != null)
+                        Text(
+                          'Linked accounts: ${formatEnIn(linked)}',
+                          style: adText(11, color: Ad.muted),
+                        ),
                     ],
                   ),
                 ),
@@ -1010,7 +1366,7 @@ class _PulseTargetingScreenState extends State<PulseTargetingScreen> {
                         color: on ? Ad.greenDark : Ad.ink,
                       ),
                     ),
-                    Text('Volunteers', style: adText(12, color: Ad.muted)),
+                    Text('Eligible', style: adText(12, color: Ad.muted)),
                   ],
                 ),
               ],
@@ -1050,6 +1406,11 @@ class _PulseSuccessScreenState extends State<PulseSuccessScreen>
   @override
   void initState() {
     super.initState();
+    final invalidLive =
+        Live.on &&
+        (widget.eventId.trim().isEmpty ||
+            context.read<AdminState>().eventById(widget.eventId).id.isEmpty);
+    if (invalidLive) return;
     _timer = Timer.periodic(const Duration(milliseconds: 70), (t) {
       setState(() => _pct = (_pct + 4).clamp(0, 100));
       if (_pct >= 100) {
@@ -1078,6 +1439,38 @@ class _PulseSuccessScreenState extends State<PulseSuccessScreen>
   Widget build(BuildContext context) {
     final admin = context.watch<AdminState>();
     final ev = admin.eventById(widget.eventId);
+    if (Live.on && (widget.eventId.trim().isEmpty || ev.id.isEmpty)) {
+      return AdminFrame(
+        children: [
+          const Row(children: [AdminBack(to: '/admin/pulse')]),
+          AdCard(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Event not found',
+                  textAlign: TextAlign.center,
+                  style: adText(17, weight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'No valid event was selected for this announcement.',
+                  textAlign: TextAlign.center,
+                  style: adText(14, color: Ad.muted),
+                ),
+                const SizedBox(height: 16),
+                AdButton(
+                  label: 'Back to Pulse',
+                  icon: 'ArrowLeft',
+                  onTap: () => navReplace(context, '/admin/pulse'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     final sent = Live.on
         ? admin.sent
               .where((s) => s.eventId == ev.id && s.tier == widget.tier)
@@ -1287,7 +1680,10 @@ class _PulseSuccessScreenState extends State<PulseSuccessScreen>
                   TextSpan(
                     text: sent == null
                         ? ' selected volunteers (Tier ${widget.tier}).'
-                        : ' of ${formatEnIn(sent.count)} Tier ${widget.tier} volunteers. The others have not signed in to the app yet.',
+                        : ' of ${formatEnIn(sent.eligible ?? sent.count)} Tier ${widget.tier} volunteers'
+                              '${sent.reachable != null ? ' (${formatEnIn(sent.reachable!)} reachable' : ''}'
+                              '${sent.undelivered != null ? ', ${formatEnIn(sent.undelivered!)} undelivered' : ''}'
+                              '${sent.reachable != null ? ')' : ''}.',
                   ),
                 ],
               ),

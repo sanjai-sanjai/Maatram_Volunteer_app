@@ -190,6 +190,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
   FieldErrors _errors = {};
   bool _listening = false;
   bool _generating = false;
+  bool _pickingCity = false;
   String _locNote = '';
   Timer? _timer;
   final Map<String, GlobalKey> _keys = {
@@ -208,11 +209,11 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.focus != null) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _scrollTo(widget.focus!),
-      );
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (Live.on) _a.loadVolunteerCities();
+      if (widget.focus != null) _scrollTo(widget.focus!);
+    });
   }
 
   @override
@@ -254,6 +255,11 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     });
   }
 
+  void _applyLocation(String address) {
+    _pickingCity = false;
+    _a.setLocation(address);
+  }
+
   Future<void> _useMyLocation() async {
     setState(() => _locNote = 'Finding your location…');
     final l = await fetchDeviceLocation();
@@ -265,7 +271,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
       );
       return;
     }
-    _a.update((d) => d.location = l.address);
+    _applyLocation(l.address);
     setState(() => _locNote = 'Location set from your device.');
   }
 
@@ -322,7 +328,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
   }
 
   void _next() {
-    final e = validateDetails(_a.draft);
+    final e = validateDetails(_a.draft, requireTargetCity: Live.on);
     setState(() => _errors = e);
     if (e.isNotEmpty) {
       _scrollTo(e.keys.first);
@@ -462,21 +468,42 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                 icon: 'MapPin',
                 label: 'Location',
                 hint: _locNote,
-                child: AdBoundField(
-                  value: d.location,
-                  onChanged: (v) => admin.update((d) => d.location = v),
-                  decoration: adInputDecoration(
-                    hint: 'City, State',
-                    suffix: IconButton(
-                      tooltip: 'Use current location',
-                      icon: const Lucide(
-                        'LocateFixed',
-                        size: 20,
-                        color: Ad.ink,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AdBoundField(
+                      value: d.location,
+                      onChanged: _applyLocation,
+                      decoration: adInputDecoration(
+                        hint: 'City, State',
+                        suffix: IconButton(
+                          tooltip: 'Use current location',
+                          icon: const Lucide(
+                            'LocateFixed',
+                            size: 20,
+                            color: Ad.ink,
+                          ),
+                          onPressed: _useMyLocation,
+                        ),
                       ),
-                      onPressed: _useMyLocation,
                     ),
-                  ),
+                    if (Live.on && d.location.trim().isNotEmpty)
+                      _TargetingCityPicker(
+                        admin: admin,
+                        draft: d,
+                        editing: _pickingCity,
+                        onEdit: (v) => setState(() => _pickingCity = v),
+                        onSelected: (city) {
+                          setState(() => _pickingCity = false);
+                          admin.update((draft) => draft.targetCity = city);
+                          if (_errors.containsKey('location')) {
+                            setState(
+                              () => _errors = Map.of(_errors)..remove('location'),
+                            );
+                          }
+                        },
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(height: 16),
@@ -1394,136 +1421,6 @@ class _EventGuideScreenState extends State<EventGuideScreen> {
               ),
               const SizedBox(height: 16),
               _gfield(
-                'CalendarClock',
-                'Schedule',
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Ad.border),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Column(
-                        children: [
-                          for (final (i, s) in d.schedule.indexed)
-                            Padding(
-                              key: ObjectKey(s),
-                              padding: const EdgeInsets.symmetric(vertical: 2),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 12,
-                                    height: 12,
-                                    decoration: BoxDecoration(
-                                      color: i == 0 ? Ad.yellow : Colors.white,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: Ad.yellow,
-                                        width: 3,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  SizedBox(
-                                    width: 86,
-                                    child: AdBoundField(
-                                      semanticLabel: 'Time',
-                                      value: s.time,
-                                      style: adText(
-                                        14,
-                                        weight: FontWeight.w700,
-                                      ),
-                                      decoration: _bare,
-                                      onChanged: (v) =>
-                                          admin.update((_) => s.time = v),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: AdBoundField(
-                                      semanticLabel: 'Activity',
-                                      value: s.label,
-                                      style: adText(14),
-                                      decoration: _bare,
-                                      onChanged: (v) =>
-                                          admin.update((_) => s.label = v),
-                                    ),
-                                  ),
-                                  if (d.schedule.length > 1)
-                                    IconButton(
-                                      tooltip: 'Remove row',
-                                      visualDensity: VisualDensity.compact,
-                                      icon: const Lucide(
-                                        'Trash2',
-                                        size: 16,
-                                        color: Ad.muted,
-                                      ),
-                                      onPressed: () => admin.update(
-                                        (d) =>
-                                            d.schedule = [...d.schedule]
-                                              ..remove(s),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          const SizedBox(height: 4),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Material(
-                              color: Ad.yellowSoft,
-                              shape: const StadiumBorder(
-                                side: BorderSide(color: Ad.yellow),
-                              ),
-                              child: InkWell(
-                                customBorder: const StadiumBorder(),
-                                onTap: () => admin.update(
-                                  (d) => d.schedule = [
-                                    ...d.schedule,
-                                    ScheduleItem('', ''),
-                                  ],
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Lucide(
-                                        'Plus',
-                                        size: 14,
-                                        color: Ad.ink,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        'Add time slot',
-                                        style: adText(
-                                          13,
-                                          weight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                _errors['schedule'],
-              ),
-              const SizedBox(height: 16),
-              _gfield(
                 'Phone',
                 'Contact Details',
                 Column(
@@ -1632,11 +1529,21 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
 
   bool _busy = false;
 
+  @override
+  void initState() {
+    super.initState();
+    if (Live.on) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => mounted ? context.read<AdminState>().loadVolunteerCities() : null,
+      );
+    }
+  }
+
   Future<void> _publish() async {
     if (_busy) return;
     final admin = context.read<AdminState>();
     final missing = {
-      ...validateDetails(admin.draft),
+      ...validateDetails(admin.draft, requireTargetCity: Live.on),
       ...validateGuide(admin.draft),
     };
     if (missing.isNotEmpty) {
@@ -1739,10 +1646,9 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
     final sched = d.schedule.isNotEmpty
         ? '${d.schedule.first.time.replaceFirst(RegExp('^0'), '')} – ${d.schedule.last.time.replaceFirst(RegExp('^0'), '')}'
         : d.time;
-    final schedLabels = d.schedule
-        .take(3)
-        .map((s) => s.label.split(' ').first)
-        .join(', ');
+    final schedLabels = d.schedule.isNotEmpty
+        ? d.schedule.take(3).map((s) => s.label.split(' ').first).join(', ')
+        : d.date;
     return AdminFrame(
       children: [
         WizardHeader(step: 3, onStep: (to) => navReplace(context, to)),
@@ -1765,6 +1671,19 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
           image: d.image ?? '',
           onEdit: () => _edit('summary'),
         ),
+        if (Live.on && d.targetCity.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Row(
+              children: [
+                AdChip(
+                  'Targeting city: ${d.targetCity}',
+                  tone: ChipTone.green,
+                  icon: 'MapPin',
+                ),
+              ],
+            ),
+          ),
         _rsec(
           'FileText',
           'Event Description',
@@ -1977,6 +1896,7 @@ class _EditSheet extends StatefulWidget {
 
 class _EditSheetState extends State<_EditSheet> {
   late String _community = widget.community;
+  bool _pickingCity = false;
 
   Widget _label(String text, Widget field) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
@@ -2049,9 +1969,30 @@ class _EditSheetState extends State<_EditSheet> {
                       ),
                       _label(
                         'Location',
-                        AdBoundField(
-                          value: d.location,
-                          onChanged: (v) => admin.update((d) => d.location = v),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AdBoundField(
+                              value: d.location,
+                              onChanged: (v) {
+                                _pickingCity = false;
+                                admin.setLocation(v);
+                              },
+                            ),
+                            if (Live.on && d.location.trim().isNotEmpty)
+                              _TargetingCityPicker(
+                                admin: admin,
+                                draft: d,
+                                editing: _pickingCity,
+                                onEdit: (v) => setState(() => _pickingCity = v),
+                                onSelected: (city) {
+                                  setState(() => _pickingCity = false);
+                                  admin.update(
+                                    (draft) => draft.targetCity = city,
+                                  );
+                                },
+                              ),
+                          ],
                         ),
                       ),
                       _label(
@@ -2118,6 +2059,175 @@ class _EditSheetState extends State<_EditSheet> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TargetingCityPicker extends StatelessWidget {
+  const _TargetingCityPicker({
+    required this.admin,
+    required this.draft,
+    required this.editing,
+    required this.onEdit,
+    required this.onSelected,
+  });
+
+  final AdminState admin;
+  final EventDraft draft;
+  final bool editing;
+  final ValueChanged<bool> onEdit;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    if (admin.citiesLoading) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          'Loading volunteer cities…',
+          style: adText(12, color: Ad.muted),
+        ),
+      );
+    }
+    if (!admin.citiesLoaded || admin.volunteerCities.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF5F5),
+            border: Border.all(color: Ad.danger.withValues(alpha: 0.4)),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  admin.citiesError ??
+                      'Volunteer cities could not be loaded from Supabase.',
+                  style: adText(12, color: Ad.danger, weight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: () => admin.loadVolunteerCities(force: true),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    'Retry',
+                    style: adText(12, weight: FontWeight.w700, color: Ad.ink),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final match = admin.matchTargetingCity(draft.location);
+    final selected = draft.targetCity.trim();
+    if (selected.isNotEmpty && !editing) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            AdChip(
+              'Targeting city: $selected',
+              tone: ChipTone.green,
+              icon: 'MapPin',
+            ),
+            InkWell(
+              onTap: () => onEdit(true),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Text(
+                  'Change',
+                  style: adText(12, weight: FontWeight.w600, color: Ad.gold),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final prompt = switch (match.status) {
+      CityMatchStatus.ambiguous =>
+        'Multiple cities matched (${match.candidates.join(', ')}). Confirm targeting city:',
+      CityMatchStatus.unmatched =>
+        'City not matched automatically. Select targeting city:',
+      CityMatchStatus.matched => 'Confirm targeting city:',
+    };
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Ad.cream,
+          border: Border.all(color: const Color(0xFFF2E6C4)),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              prompt,
+              style: adText(12, weight: FontWeight.w600, color: Ad.navy),
+            ),
+            if (match.candidates.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final c in match.candidates)
+                    InkWell(
+                      onTap: () => onSelected(c),
+                      child: AdChip(c, tone: ChipTone.yellow, icon: 'MapPin'),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: Ad.border),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  isExpanded: true,
+                  value: admin.volunteerCities.contains(selected)
+                      ? selected
+                      : null,
+                  hint: Text(
+                    'Choose targeting city',
+                    style: adText(14, color: Ad.muted),
+                  ),
+                  style: adText(14),
+                  icon: const Lucide('ChevronDown', size: 18, color: Ad.ink),
+                  items: [
+                    for (final c in admin.volunteerCities)
+                      DropdownMenuItem(value: c, child: Text(c)),
+                  ],
+                  onChanged: (v) {
+                    if (v != null && v.isNotEmpty) onSelected(v);
+                  },
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
