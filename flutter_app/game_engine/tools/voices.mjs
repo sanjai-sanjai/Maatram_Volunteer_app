@@ -59,4 +59,4 @@ for (const [file, who, text] of todo) {
 rmSync(tmp, { recursive: true, force: true });
 writeFileSync(join(out, '..', 'script.json'), JSON.stringify({ version: script.version, lines: script.lines }));
 const after = await el.user.subscription.get();
-console.log(`Done. ${after.characterCount - sub.characterCount} credits used, ${after.characterLimit - after.characterCount} left. Now run: node tools/manifest.mjs`);
+console.log(`Done. ${after.characterCount - sub.characterCount} credits used, ${after.characterLimit - after.characterCount} left. Now run: node tools/lips.mjs, then node tools/manifest.mjs`);

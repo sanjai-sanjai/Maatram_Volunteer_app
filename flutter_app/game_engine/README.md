@@ -24,6 +24,7 @@ The dialogue is `content/school_visit/script.json` (Tamil, English subtitles, wh
 ```
 npx -y @elevenlabs/cli@latest onboard init   # once: signs in and writes .env (never commit it)
 npm run voices                               # only changed lines are made again
+node tools/lips.mjs                          # lip sync for new or changed lines
 node tools/manifest.mjs
 ```
 
@@ -38,11 +39,22 @@ Real people can replace the computer voices. `tools/voiceover` makes the recordi
 ```
 python tools/voiceover/make.py "<folder with photos>" "<output folder>"   # photos named <Name>.png
 node tools/voiceover/print.mjs "<output folder>"                         # needs puppeteer-core and Chrome
-node tools/recordings.mjs "<folder with the recordings>"                  # any audio format
+node tools/recordings.mjs "<folder>" ["<more folders>" ...]             # any audio format, subfolders too
+node tools/lips.mjs                                                     # lip sync for new or changed lines
 node tools/manifest.mjs
 ```
 
-`recordings.mjs` trims long silence, levels the sound like the other voices and marks each file as recorded in `voice.json`, so `npm run voices` never replaces it. It lists files it does not recognise and the lines that still use the computer voice. If a line's text changes, the booklets and recordings must be made again for that line.
+`recordings.mjs` cleans each recording like a studio would: it cuts rumble just under the speaker's own pitch, takes out steady background noise (learnt from the silence before the first word when there is enough), evens out loud and soft words, and lifts quiet voices. It then trims the silence at the start and end (a record-button click is not taken for a word), levels the line to the loudness of the computer voices (-17 LUFS, peaks under -1 dB) and marks it as recorded in `voice.json`, so `npm run voices` never replaces it. It lists files it does not recognise, files it could not use (an empty file, for example) and the lines that still use the computer voice. With `REPORT=<file.json>` it also writes what it did to each file. If a line's text changes, the booklets and recordings must be made again for that line.
+
+### Lip sync
+
+`tools/lips.mjs` listens to every voice file with [Rhubarb Lip Sync](https://github.com/DanielSWolf/rhubarb-lip-sync) 1.14 (its phonetic mode, which works for Tamil) and writes `packs/<game>/lips.json`: for each line, which mouth shape is needed from when (`X0B12D25…` is shape X from 0 s, B from 0.12 s, D from 0.25 s). Where the recording itself is quiet for 0.15 s or more, the mouth rests. Only new or changed files are analysed again (about 2 s a line). It needs ffmpeg, and Rhubarb on PATH or in `RHUBARB` (the path to `rhubarb.exe`).
+
+In the game (`src/core/lips.ts`) each shape becomes the face's own mouth shapes (lips together for m, b, p; teeth on the lip for f, v; round for o, u ...), moving into the next one just before it is heard. The time comes from the sound card's own clock, less the time the sound takes to reach the speaker, so the lips stay with the voice even when a phone is slow to draw. A line without lip sync still moves the mouth by its loudness, as before. `node tools/lipcheck.mjs ../assets/game` speaks lines in the running game and measures how well the mouth follows (`OLD=1` measures the loudness method).
+
+Light hardly reaches inside a mouth, but the engine does not know that, so the tongue mirrored the blue sky. `people.ts` finds the tongue, teeth and gums of each head (the same corner of the picture in every head of this cast) and gives them a small shading map: darkest at the back, the front teeth least.
+
+The opening flight follows the narrator: when `sky.1` and `sky.2` together take longer than the computer voice did, the camera flies more slowly by the same amount, so it still reaches the volunteer as `sky.3` begins.
 
 ## How it fits together
 
@@ -67,7 +79,8 @@ Game module (this folder)
   src/core/perf.ts            measuring overlay, for development only
   src/core/campus.ts          school, places, light maps, doors, signs
   src/core/nav.ts map.ts      ways through the school, mini map
-  src/core/people.ts          characters, animation, faces, eyes, lips
+  src/core/people.ts          characters, animation, faces, eyes, lips, shade inside the mouth
+  src/core/lips.ts            lip sync: the mouth shapes of lips.json, in time with the sound
   src/core/player.ts input.ts walking, running, physics, camera, joystick
   src/core/audio.ts           voice, music, ambience, effects, ducking
   src/core/quest.ts           the order of the mission; nothing can be skipped

@@ -162,10 +162,14 @@ export class SchoolVisit extends Game {
       const u = Math.min(1, Math.max(0, (t - k1[0]) / (k2[0] - k1[0]))), e = u * u * (3 - 2 * u), a = k1[2] ?? face(), b = k2[2] ?? face();
       return { eye: [0, 1, 2].map((j) => cr(k0[1][j], k1[1][j], k2[1][j], k3[1][j], u)) as V3, look: [0, 1, 2].map((j) => a[j] + (b[j] - a[j]) * e) as V3, fov: k1[3] + (k2[3] - k1[3]) * e };
     };
-    let t = 0, flying = true; this.frames.add((dt) => { if (!flying) return false; t += dt; const p = pose(Math.min(t, D)); cam.fov = p.fov; cam.position.copyFrom(at(...p.eye)); cam.setTarget(at(...p.look)); return true; });
+    // The flight was timed to the computer voice; a real narrator speaks more slowly. The camera then flies more slowly by the
+    // same amount, so it still reaches the volunteer's face as "This journey is yours" begins (sky.3 waits for t > 15.4).
+    const told = (await Promise.all(['sky.1', 'sky.2'].map((k) => this.sound.length(this.voiceKey(k, 'narrator'))))).reduce((a, b) => a + b + .28, 1.4);
+    let pace = told > 15.4 ? 15.4 / told : 1;
+    let t = 0, flying = true; this.frames.add((dt) => { if (!flying) return false; t += dt * pace; const p = pose(Math.min(t, D)); cam.fov = p.fov; cam.position.copyFrom(at(...p.eye)); cam.setTarget(at(...p.look)); return true; });
     void this.fade(false, 1.6); const card = el(`<div class="title" style="background:none;align-content:end;padding-bottom:16vh"><p style="color:#ffd667;letter-spacing:.2em;font-weight:600">MISSION 01</p><h1 style="text-shadow:0 2px 16px #000">THE JOURNEY OF HOPE</h1></div>`);
     const talk = (async () => { await this.wait(1.4); await this.say('sky.1', { cam: false }); await this.say('sky.2', { cam: false }); await this.until(() => t > 15.4); who.face = 'smile'; void who.once('nod'); await this.say('sky.3', { cam: false }); })();
-    await this.wait(3.2); card.remove(); await this.until(() => t > 14.2); who.lookAt = at(lx - 2, ly + 22, 2.4); await talk; await this.until(() => t > D - 1.6); this.closeTalk();
+    await this.wait(3.2); card.remove(); await this.until(() => t > 14.2); who.lookAt = at(lx - 2, ly + 22, 2.4); await talk; pace = 1; /* lines skipped: no slow flight without words */ await this.until(() => t > D - 1.6); this.closeTalk();
     // over the shoulder: the school ahead, then the volunteer sets off
     flying = false; who.lookAt = null; who.face = 'neutral';
     // circle round her (never through her) from the face to behind the shoulder
@@ -265,8 +269,9 @@ export class SchoolVisit extends Game {
   private angle(i: number, n: number) { const A: [[number, number, number], [number, number, number], [number, number, number], number][] = [[[19.6, 52.9, 2.0], [15.6, 53.15, 1.95], [18.7, 52.9, 1.95], .72], [[18.1, 53.4, 2.15], [15.2, 53.6, 2.2], [17.7, 53.5, 2.15], .78], [[16.0, 54.9, 2.3], [20.6, 51.9, 1.15], [16.1, 54.5, 2.2], .95], [[18.35, 51.2, 1.75], [16.55, 52.05, 1.92], [18.2, 51.5, 1.75], .62], [[23.9, 54.8, 2.3], [16.2, 52.9, 1.6], [23.0, 54.4, 2.2], .72]]; const v = A[n === 0 ? [0, 1][i % 2] : [3, 2, 4][(i + n) % 3]]; void this.chase.play({ from: at(...v[0]), to: at(...v[2]), look: at(...v[1]), fov: v[3], sec: 9 }); }
 
   private async questions() {
-    const p = this.player.who; if (!this.cinema) this.enter(); this.mission('Answer the students', 'Be respectful, correct and encouraging.', 'talk'); this.tell('g.qa'); await this.wait(.4); this.class.forEach((c, i) => { if (i < 5) void c.once('wave', 2.4); }); await this.shot([16.6, 54.6, 2.3], [20.6, 52, 1.2], { to: [16.9, 54, 2.1], sec: 2.6, fov: .95 });
+    const p = this.player.who; if (!this.cinema) this.enter(); this.mission('Answer the students', 'Be respectful, correct and encouraging.', 'talk'); const hint = this.lines['g.qa'] ? this.say('g.qa', { cam: false }) : null; await this.wait(.4); this.class.forEach((c, i) => { if (i < 5) void c.once('wave', 2.4); }); await this.shot([16.6, 54.6, 2.3], [20.6, 52, 1.2], { to: [16.9, 54, 2.1], sec: 2.6, fov: .95 });
     const Q: [string, string[], string][] = [['q1', ['a', 'b', 'c'], 'q.good'], ['q2', ['a', 'b', 'c'], 'q.good2'], ['q3', ['a', 'b'], 'q.good'], ['q4', ['a', 'b'], 'q.good2'], ['q5', [], 'q.good3']], who: Record<string, string> = { q1: 'girl', q2: 'boy', q3: 'girl2', q4: 'boy2', q5: 'girl3' };
+    await hint; // the first student waits until the narrator has said how to answer
     for (const [id, opts, ty] of Q) {
       if (this.s.answers[id]) continue; const S = this.cast[who[id]], seat = this.seat.get(S)!; S.seated = false; S.play('idle'); this.put(S, seat[0] + .02, seat[1] + .5, WE, seat[2]); p.faceTo(S.position); await this.say(id, { who: S, to: p }); this.shoot(p, S, { sec: 30 }); let tries = 0; const tried = new Set<number>(), order = opts.map((_, i) => (i + id.charCodeAt(1)) % opts.length);
       for (;;) { tries++; if (!opts.length) { await this.ask('', [this.line('q5.a1').line.ta]); await this.say('q5.a1', { to: S }); await this.say('q5.a2', { to: S }); break; } const k = await this.ask(this.line(id).line.ta, order.map((o) => this.line(`${id}.${opts[o]}`).line.ta), tried), o = opts[order[k]]; await this.say(`${id}.${o}`, { to: S }); if (o === 'a') break; tried.add(k); S.face = 'worry'; await this.correct(`${id}.${o}.r`); this.shoot(p, S, { sec: 30, glide: 1.1 }); }

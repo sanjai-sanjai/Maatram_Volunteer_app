@@ -1,4 +1,5 @@
 import type { Pack } from './pack';
+import { mouthAt, parse, type Lips } from './lips';
 const TAPS = ['pointerup', 'touchend', 'click', 'keydown'] as const;
 export type Bus = 'master' | 'music' | 'voice' | 'world' | 'ui';
 
@@ -12,7 +13,7 @@ export class Sound {
   private duck!: GainNode;
   private meter!: AnalyserNode;
   private buf = new Map<string, Promise<AudioBuffer | null>>();
-  private speech: { src: AudioBufferSourceNode; end: () => void } | null = null;
+  private speech: { src: AudioBufferSourceNode; end: () => void; at: number; rate: number; lips: Lips | null } | null = null;
   private loops = new Map<string, { src: AudioBufferSourceNode; gain: GainNode; name: string }>();
   private wave = new Uint8Array(512);
   failed = new Set<string>();
@@ -115,7 +116,7 @@ export class Sound {
       s.buffer = b; s.playbackRate.value = rate;
       if (muffled) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; s.connect(f).connect(this.meter); } else s.connect(this.meter);
       const end = () => { if (this.speech?.src !== s) return; this.speech = null; this.duck.gain.setTargetAtTime(1, c.currentTime, .35); ok(true); };
-      this.speech = { src: s, end };
+      this.speech = { src: s, end, at: c.currentTime, rate, lips: this.lipsOf(id) };
       this.duck.gain.setTargetAtTime(.32, c.currentTime, .12);
       s.onended = end; s.start();
     });
@@ -133,6 +134,30 @@ export class Sound {
   get now() { return this.turn; }
   hush(line = this.turn) { if (line !== this.turn) return; this.turn++; const s = this.speech; if (s) { try { s.src.stop(); } catch { /* already finished */ } s.end(); } }
   get speaking() { return !!this.speech; }
+  /** How long a voice line lasts in seconds; 0 when it has no recording or the sound is not running. */
+  async length(id: string) { return this.ctx?.state === 'running' ? (await this.load(`voice/${id}.m4a`))?.duration ?? 0 : 0; }
+
+  private lipCodes: Record<string, { c: string }> | null = null;
+  private lipsOf(id: string) {
+    try {
+      this.lipCodes ??= this.pack.has('lips.json') ? this.pack.json<Record<string, { c: string }>>('lips.json') : {};
+      const c = this.lipCodes[id]?.c; return c ? parse(c) : null;
+    } catch (e) { console.warn('No lip sync:', e); this.lipCodes = {}; return null; } // the voice must never wait for the face
+  }
+  /** The moment of the line that is coming out of the speaker right now: the sound card's clock, less the time sound takes to get out. */
+  private playedTo(s: { at: number; rate: number }) {
+    const c = this.ctx!; let now = c.currentTime - (c.outputLatency || c.baseLatency || 0);
+    if (c.state === 'running' && c.getOutputTimestamp) {
+      const o = c.getOutputTimestamp(), d = (performance.now() - (o.performanceTime ?? 0)) / 1000;
+      if (o.contextTime && o.performanceTime && d > -.5 && d < .5) now = o.contextTime + d;
+    }
+    return (now - s.at) * s.rate;
+  }
+  /** The speaking face's mouth shapes now, a little ahead of the sound as the eye expects. -1 when this line has no lip sync. */
+  lips(out: Float32Array) {
+    const s = this.speech; if (!s?.lips || !this.ctx) return -1;
+    return mouthAt(s.lips, this.playedTo(s) + .03, out);
+  }
 
   update() {
     if (!this.speech || !this.ctx) { this.level *= .8; return; }

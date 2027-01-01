@@ -1,8 +1,9 @@
-import { AssetContainer, Matrix, Mesh, PBRMaterial, Quaternion, Scene, TransformNode, Vector3, Color3, type RawTexture, type AbstractMesh, type Plane } from './babylon';
+import { AssetContainer, DynamicTexture, Matrix, Mesh, PBRMaterial, Quaternion, Scene, Texture, TransformNode, Vector3, VertexBuffer, Color3, type RawTexture, type AbstractMesh, type Plane } from './babylon';
 import type { MorphTargetManager } from '@babylonjs/core/Morph/morphTargetManager';
 import type { Campus } from './campus';
 import { CASTER, shadowOnly } from './join';
 import type { Owned } from './stage';
+import { VIS } from './lips';
 
 interface Clip { at: number; n: number; sec: number; hip: number; speed?: number }
 
@@ -40,6 +41,41 @@ function face(src: MorphTargetManager) {
   }
   return copy;
 }
+const shades = new WeakMap<AssetContainer, DynamicTexture | null>();
+/**
+ * Light hardly reaches inside a mouth, but the engine does not know that: the tongue would mirror the blue sky.
+ * A small map (one per kind of person) shades the tongue, teeth and gums, the back of the mouth most and the front teeth least.
+ * In every head of this cast they lie in the same corner of the picture (u < .2, v > .6), just below and behind the eyes.
+ */
+function mouthShade(box: AssetContainer, m: Mesh, scene: Scene) {
+  if (shades.has(box)) return shades.get(box)!;
+  let tex: DynamicTexture | null = null;
+  const P = m.getVerticesData(VertexBuffer.PositionKind), U = m.getVerticesData(VertexBuffer.UVKind), I = m.getIndices();
+  if (P && U && I) {
+    const c = (t: number, k: number, src: ArrayLike<number>, n: number) => (src[I[t] * n + k] + src[I[t + 1] * n + k] + src[I[t + 2] * n + k]) / 3;
+    let ey = 0, ez = 0, ne = 0;
+    for (let t = 0; t < I.length; t += 3) if (Math.abs(c(t, 0, U, 2) - .26) < .09 && c(t, 1, U, 2) > .86) { ey += c(t, 1, P, 3); ez += c(t, 2, P, 3); ne++; } // the eyeballs
+    ey /= ne || 1; ez /= ne || 1;
+    const mouth: number[] = [];
+    for (let t = 0; t < I.length; t += 3) {
+      const x = c(t, 0, P, 3), y = c(t, 1, P, 3) - ey, z = c(t, 2, P, 3) - ez;
+      if (ne && c(t, 0, U, 2) < .2 && c(t, 1, U, 2) > .6 && Math.abs(x) < .045 && y > -.1 && y < -.03 && z > -.07 && z < .04) mouth.push(t);
+    }
+    if (mouth.length > 50) {
+      const zs = mouth.map((t) => c(t, 2, P, 3)), lo = Math.min(...zs), hi = Math.max(...zs), S = 128;
+      tex = new DynamicTexture('mouth.' + m.name, { width: S, height: S }, scene, false);
+      const g = tex.getContext(); g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); g.lineWidth = 1.5; g.lineJoin = 'round';
+      mouth.forEach((t, k) => {
+        const v = Math.round(255 * (.06 + .76 * ((zs[k] - lo) / (hi - lo || 1)) ** 1.6)), col = `rgb(${v},${v},${v})`;
+        g.beginPath(); for (let j = 0; j < 3; j++) { const i = I[t + j]; g.lineTo(U[i * 2] * S, U[i * 2 + 1] * S); } g.closePath();
+        g.fillStyle = g.strokeStyle = col; g.fill(); g.stroke(); // the outline closes the gaps between neighbours
+      });
+      tex.update(false); tex.wrapU = tex.wrapV = Texture.CLAMP_ADDRESSMODE; tex.hasAlpha = false;
+    }
+  }
+  shades.set(box, tex); return tex;
+}
+
 /** Sends new bone positions into the place they already have on the graphics card. The engine would ask for a new place every time. */
 function bones(t: RawTexture) {
   const i = t.getInternalTexture()!, e = t.getScene()!.getEngine() as unknown as { _gl: WebGL2RenderingContext; _bindTextureDirectly(k: number, t: unknown, f?: boolean): void; _unpackFlipY(v: boolean): void }, gl = e._gl; let first = true;
@@ -88,6 +124,9 @@ export class Person {
   seated = false;
   /** 0..1 mouth opening right now, driven by the voice. */
   mouth = 0;
+  /** The mouth shapes of the line being spoken (in the order of `VIS`), when it comes with lip sync; otherwise the voice's loudness moves the mouth. */
+  readonly lips = new Float32Array(VIS.length);
+  synced = false;
   face = 'neutral';
   base = 'idle';
   rate = 1;
@@ -158,7 +197,7 @@ export class Person {
         }
       }
       const mat = m.material as PBRMaterial;
-      if (mat) this.tune(m as Mesh, mat);
+      if (mat) this.tune(m as Mesh, mat, mat.name.startsWith('head') ? mouthShade(box, m as Mesh, scene) : null);
       if (mat?.name.startsWith('hair')) this.casters.push(m);
       (m as Owned).owner = this;
       this.meshes.push(m);
@@ -178,7 +217,7 @@ export class Person {
     this.pose(0);
   }
 
-  private tune(m: Mesh, src: PBRMaterial) {
+  private tune(m: Mesh, src: PBRMaterial, mouth: DynamicTexture | null) {
     const mat = this.pbr.find((p) => p.name === src.name) ?? (src.clone(src.name) as PBRMaterial);
     if (!this.pbr.includes(mat)) this.pbr.push(mat);
     mat.metallic = mat.name.startsWith('zip') ? 0.8 : 0;
@@ -188,6 +227,7 @@ export class Person {
     if (mat.name.startsWith('logo')) { mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND; mat.zOffset = -2; mat.backFaceCulling = true; }
     if (mat.name.startsWith('hair')) { mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST; mat.alphaCutOff = 0.35; mat.backFaceCulling = false; }
     if (/^(strap|dupatta|bagstrap)/.test(mat.name)) { mat.backFaceCulling = false; mat.twoSidedLighting = true; }
+    if (mouth) { mat.ambientTexture = mouth; mat.ambientTextureImpactOnAnalyticalLights = .6; }
     m.material = mat;
   }
 
@@ -379,14 +419,20 @@ export class Person {
   }
   private vis = 0;
   private faceUpdate(dt: number) {
-    const k = ease(16, dt), m = this.mouth;
-    this.vis += dt * (5 + m * 7);
-    const p = Math.sin(this.vis) * 0.5 + 0.5, q = Math.sin(this.vis * 1.7 + 1) * 0.5 + 0.5;
-    this.set('aa', m * (0.35 + 0.5 * p), k);
-    this.set('O', m * 0.55 * q * (1 - p), k);
-    this.set('E', m * 0.4 * (1 - q), k);
-    this.set('I', m * 0.25 * p * q, k);
-    this.set('PP', m > 0.04 && m < 0.2 ? 0.5 : 0, k);
+    const m = this.mouth;
+    if (this.synced) { const k = ease(40, dt); for (let i = 0; i < VIS.length; i++) this.set(VIS[i], this.lips[i], k); }
+    else {
+      // no lip sync for this line: the loudness opens the mouth and the shapes take turns
+      const k = ease(16, dt);
+      this.vis += dt * (5 + m * 7);
+      const p = Math.sin(this.vis) * 0.5 + 0.5, q = Math.sin(this.vis * 1.7 + 1) * 0.5 + 0.5;
+      this.set('aa', m * (0.35 + 0.5 * p), k);
+      this.set('O', m * 0.55 * q * (1 - p), k);
+      this.set('E', m * 0.4 * (1 - q), k);
+      this.set('I', m * 0.25 * p * q, k);
+      this.set('PP', m > 0.04 && m < 0.2 ? 0.5 : 0, k);
+      this.set('FF', 0, k); this.set('U', 0, k);
+    }
     this.blink -= dt;
     if (this.blink < -0.13) this.blink = 1.8 + Math.random() * 4;
     const b = this.blink < 0 ? 1 : this.face === 'smile' ? .14 : 0;
@@ -399,5 +445,5 @@ export class Person {
   }
 
   tint(c: Color3) { this.thaw(); for (const m of this.pbr) m.emissiveColor = c; }
-  dispose() { for (const f of this.faces) { (f as unknown as { _targetStoreTexture: unknown })._targetStoreTexture = null; f.dispose(); } /* the shapes stay for the others */ for (const m of new Set([...this.meshes, ...this.casters])) m.dispose(false, false); for (const p of this.pbr) p.dispose(false, true); /* this person's hold on the pictures; the model keeps its own */ this.root.dispose(); }
+  dispose() { for (const f of this.faces) { (f as unknown as { _targetStoreTexture: unknown })._targetStoreTexture = null; f.dispose(); } /* the shapes stay for the others */ for (const m of new Set([...this.meshes, ...this.casters])) m.dispose(false, false); for (const p of this.pbr) { p.ambientTexture = null; /* the mouth map is shared by everyone of this kind */ p.dispose(false, true); } /* this person's hold on the pictures; the model keeps its own */ this.root.dispose(); }
 }

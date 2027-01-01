@@ -131,7 +131,7 @@ export abstract class Game {
       if (this.timers.some((v) => v.t <= this.time)) for (const t of this.timers.filter((v) => v.t <= this.time)) { this.timers.splice(this.timers.indexOf(t), 1); t.ok(); }
       if (this.checks.length) for (const c of this.checks.filter((v) => v.f())) { this.checks.splice(this.checks.indexOf(c), 1); c.ok(); }
       this.sound.update();
-      if (this.speaker) this.speaker.mouth = this.sound.level;
+      if (this.speaker) { const o = this.sound.lips(this.speaker.lips); this.speaker.synced = o >= 0; this.speaker.mouth = o >= 0 ? o : this.sound.level; }
       for (const [p, w] of this.walks) this.stepWalk(p, w, dt); // finished walks leave the list themselves
       let v = 0;
       if (this.player) { if (!this.freeze && !this.walks.has(this.player.who)) v = this.player.update(dt, this.input, this.chase.yaw); if (!this.cinema) this.leaveTrail(); if (this.following) this.follow(dt); this.steps(dt, v); }
@@ -311,7 +311,7 @@ export abstract class Game {
       });
       this.sound.hush(voice);
     }
-    if (p) p.mouth = 0;
+    if (p) { p.mouth = 0; p.synced = false; }
     if (mine === this.lineN) { this.advance = this.replay = null; this.speaker = null; if (!this.cinema) this.closeTalk(); } // otherwise a newer line is on the screen already
     return !skipped;
   }

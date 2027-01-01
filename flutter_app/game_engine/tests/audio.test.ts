@@ -6,7 +6,7 @@ function setup() {
   const started: string[] = [], stopped: string[] = [], files = new Map<string, () => void>();
   const node = () => ({ connect: (x: unknown) => x, gain: { setTargetAtTime() {} }, frequency: { value: 0 }, type: '' });
   const ctx = { state: 'running', currentTime: 0, decodeAudioData: async (b: { id: string }) => b, createBiquadFilter: node, createBufferSource: () => { const s = { buffer: null as unknown as { id: string }, playbackRate: { value: 1 }, connect: (x: unknown) => x, onended: null as null | (() => void), start() { started.push(s.buffer.id); live.set(s.buffer.id, s); }, stop() { stopped.push(s.buffer.id); } }; return s; } };
-  const live = new Map<string, { onended: null | (() => void) }>(), pack = { has: () => true, need: (id: string) => new Promise((ok) => files.set(id, () => ok({ id }))) };
+  const live = new Map<string, { onended: null | (() => void) }>(), pack = { has: () => true, json: () => ({}), need: (id: string) => new Promise((ok) => files.set(id, () => ok({ id }))) };
   const s = new Sound(pack as never); Object.assign(s, { ctx, duck: node(), meter: node() });
   const tick = () => new Promise((r) => setTimeout(r, 5));
   return { s, started, stopped, arrive: async (id: string) => { files.get(`voice/${id}.m4a`)!(); await tick(); }, end: async (id: string) => { live.get(`voice/${id}.m4a`)!.onended?.(); await tick(); }, tick };
